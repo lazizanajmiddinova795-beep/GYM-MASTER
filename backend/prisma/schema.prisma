@@ -1,0 +1,243 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:../gym_master.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String    @id @default(uuid())
+  fullName      String
+  email         String    @unique
+  phone         String    @unique
+  passwordHash  String
+  role          String    // admin, trainer, client
+  dateOfBirth   String?   // SQLite doesn't have native DATE, storing as ISO string or YYYY-MM-DD
+  gender        String?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  client        Client?
+  trainer       Trainer?
+}
+
+model Client {
+  id                String             @id @default(uuid())
+  userId            String             @unique
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  height            Float?
+  weight            Float?
+  bmi               Float?
+  goal              String?
+  medicalConditions String?
+  emergencyContact  String?
+  createdAt         DateTime           @default(now())
+
+  memberships       ClientMembership[]
+  payments          Payment[]
+  workouts          Workout[]
+  foodLogs          DailyFoodTracker[]
+  activityLogs      ActivityLog[]
+  groups            Group[]
+}
+
+model Trainer {
+  id               String    @id @default(uuid())
+  userId           String    @unique
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialization   String?
+  experienceYears  Int?
+  education        String?
+  certifications   String?
+  rating           Float     @default(0)
+  pricePerHour     Float?
+  isAvailable      Boolean   @default(true)
+
+  workouts         Workout[]
+  groups           Group[]
+}
+
+model Membership {
+  id           String             @id @default(uuid())
+  name         String
+  description  String?
+  durationDays Int
+  price        Float
+  features     String             // JSON string (SQLite doesn't support native JSONB well, stringified JSON is safe)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  clients      ClientMembership[]
+}
+
+model ClientMembership {
+  id           String     @id @default(uuid())
+  clientId     String
+  client       Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  membershipId String
+  membership   Membership @relation(fields: [membershipId], references: [id])
+  startDate    DateTime
+  endDate      DateTime
+  status       String     // active, expired, cancelled
+  paymentStatus String    // paid, pending, overdue
+  pricePaid    Float
+  createdAt    DateTime   @default(now())
+}
+
+model Payment {
+  id            String   @id @default(uuid())
+  clientId      String
+  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  amount        Float
+  paymentDate   DateTime @default(now())
+  paymentType   String
+  description   String?
+  transactionId String?
+  status        String   // successful, pending, failed
+}
+
+model Workout {
+  id              String   @id @default(uuid())
+  clientId        String
+  client          Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  trainerId       String
+  trainer         Trainer  @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  scheduledDate   DateTime
+  durationMinutes Int
+  workoutType     String
+  exercises       String   // JSON string containing list of exercises
+  notes           String?
+  status          String   // scheduled, completed, cancelled
+  createdAt       DateTime @default(now())
+}
+
+model DailyFoodTracker {
+  id            String   @id @default(uuid())
+  clientId      String
+  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  trackingDate  DateTime @default(now())
+  mealType      String   // breakfast, lunch, dinner, snack
+  foodItems     String   // JSON string
+  totalCalories Int
+  protein       Float
+  carbs         Float
+  fat           Float
+  createdAt     DateTime @default(now())
+}
+
+model ActivityLog {
+  id             String   @id @default(uuid())
+  clientId       String
+  client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  activityDate   DateTime @default(now())
+  steps          Int?
+  activeMinutes  Int?
+  caloriesBurned Int?
+  sleepHours     Float?
+  moodScore      Int?
+  notes          String?
+}
+
+model Statistics {
+  id                String   @id @default(uuid())
+  date              DateTime @default(now())
+  totalClients      Int
+  activeMemberships Int
+  totalTrainers     Int
+  dailyRevenue      Float
+  weeklyRevenue     Float
+  monthlyRevenue    Float
+  updatedAt         DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String
+  action    String
+  resource  String
+  details   String
+  ipAddress String
+  timestamp DateTime @default(now())
+}
+
+model Lead {
+  id          String   @id @default(uuid())
+  fullName    String
+  phone       String
+  email       String?
+  source      String   // Instagram, Telegram, Web, Walk-in, Referral
+  status      String   // new, contacted, trial_scheduled, trial_done, converted, lost
+  notes       String?
+  assignedTo  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String   // Target user ID
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  type      String   // membership_expiry, workout_reminder, system_announcement
+  createdAt DateTime @default(now())
+}
+
+model Feedback {
+  id          String   @id @default(uuid())
+  clientId    String
+  clientName  String
+  trainerId   String?  // Optional trainer rating
+  trainerName String?
+  rating      Int      // 1-5 stars
+  comment     String?
+  createdAt   DateTime @default(now())
+}
+
+model Group {
+  id        String   @id @default(uuid())
+  name      String
+  schedule  String
+  trainerId String
+  trainer   Trainer  @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  clients   Client[]
+  createdAt DateTime @default(now())
+}
+
+model Expense {
+  id          String   @id @default(uuid())
+  amount      Float
+  category    String   // e.g., "Rent", "Salary", "Equipment", "Utility", "Other"
+  description String?
+  expenseDate DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
+
+model Supplier {
+  id            String     @id @default(uuid())
+  name          String
+  contactPerson String?
+  email         String?
+  phone         String?
+  address       String?
+  isActive      Boolean    @default(true)
+  createdAt     DateTime   @default(now())
+  contracts     Contract[]
+}
+
+model Contract {
+  id             String   @id @default(uuid())
+  supplierId     String
+  supplier       Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  title          String
+  contractNumber String
+  amount         Float
+  startDate      DateTime
+  endDate        DateTime
+  status         String   // active, terminated, completed
+  details        String?
+  createdAt      DateTime @default(now())
+}
+
