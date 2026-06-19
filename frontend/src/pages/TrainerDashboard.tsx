@@ -24,6 +24,7 @@ export default function TrainerDashboard({
   setLanguage
 }: TrainerDashboardProps) {
   const [activeTab, setActiveTab] = useState('clients');
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [clients, setClients] = useState<any[]>([]);
   const [progressData, setProgressData] = useState<any[]>([]);
   const [groups, setGroups] = useState<any[]>([]);
@@ -268,7 +269,107 @@ export default function TrainerDashboard({
 
   return (
     <div className="app-container">
-      {/* Sidebar navigation */}
+      {/* Mobile Top Bar */}
+      <div className="mobile-header">
+        <div className="mobile-logo-container">
+          <span style={{ fontSize: '20px' }}>💪</span>
+          <span className="logo-text" style={{ fontSize: '18px', fontWeight: 'bold' }}>GYM MASTER</span>
+        </div>
+        
+        <div className="mobile-header-actions">
+          {/* Notification Bell Dropdown */}
+          <div className="notification-container">
+            <button type="button" className="notification-bell-btn" onClick={() => setNotifOpen(!notifOpen)}>
+              🔔
+              {unreadCount > 0 && <span className="notification-ping"></span>}
+            </button>
+            
+            {notifOpen && (
+              <div className="notification-dropdown">
+                <div className="notification-dropdown-header">
+                  <h4>{t('notifications', language)}</h4>
+                  <span className="badge badge-info">{unreadCount} {t('unread', language)}</span>
+                </div>
+                <div className="notification-list-scroll">
+                  {notifications.length === 0 ? (
+                    <div className="notification-empty">{t('noNotifications', language)}</div>
+                  ) : (
+                    notifications.map(n => (
+                      <div 
+                        key={n.id} 
+                        className={`notification-item ${!n.isRead ? 'unread' : ''}`}
+                        onClick={() => {
+                          handleMarkRead(n.id);
+                          setNotifOpen(false);
+                        }}
+                      >
+                        <div className="notification-item-title">{n.title}</div>
+                        <div className="notification-item-desc">{n.message}</div>
+                        <div className="notification-item-time">
+                          {new Date(n.createdAt).toLocaleTimeString()}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* User Profile Dropdown */}
+          <div className="user-badge-container">
+            <div className="user-badge" onClick={() => setUserMenuOpen(!userMenuOpen)}>
+              <div className="user-avatar">🏋️</div>
+              <span>{user.fullName.split(' ')[0]}</span>
+              <span style={{ fontSize: '10px', marginLeft: '4px', opacity: 0.7 }}>▼</span>
+            </div>
+            
+            {userMenuOpen && (
+              <div className="user-dropdown">
+                <div className="user-dropdown-info">
+                  <span style={{ fontWeight: 'bold', color: '#FFFFFF' }}>{user.fullName}</span>
+                  <span style={{ fontSize: '11px', color: 'var(--accent-neon)', textTransform: 'uppercase', marginTop: '2px' }}>
+                    {user.role}
+                  </span>
+                </div>
+                <div className="dropdown-divider"></div>
+                <button className="dropdown-item logout-item" onClick={onLogout}>
+                  ↩️ {t('logout', language)}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <div className="mobile-bottom-nav">
+        <div className={`bottom-nav-item ${activeTab === 'clients' ? 'active' : ''}`} onClick={() => setActiveTab('clients')} title={t('myClients', language)}>
+          👥
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'progress' ? 'active' : ''}`} onClick={() => setActiveTab('progress')} title={t('analytics', language)}>
+          📈
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'feedbacks' ? 'active' : ''}`} onClick={() => setActiveTab('feedbacks')} title={t('feedbacks', language)}>
+          💬
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'crm' ? 'active' : ''}`} onClick={() => setActiveTab('crm')} title={t('crm', language)}>
+          💼
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'groups' ? 'active' : ''}`} onClick={() => setActiveTab('groups')} title={t('groups', language)}>
+          👥
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'settings' ? 'active' : ''}`} onClick={() => setActiveTab('settings')} title={t('settings', language)}>
+          ⚙️
+        </div>
+        {selectedClient && (
+          <div className={`bottom-nav-item ${activeTab === 'client-detail' ? 'active' : ''}`} onClick={() => setActiveTab('client-detail')} title={`${t('clientProfile', language)}: ${selectedClient.user?.fullName.split(' ')[0]}`}>
+            👤
+          </div>
+        )}
+      </div>
+
+      {/* Sidebar navigation for desktop */}
       <div className="sidebar">
         <div className="logo-container">
           <div style={{ fontSize: '28px' }}>💪</div>
@@ -300,12 +401,6 @@ export default function TrainerDashboard({
             </li>
           )}
         </ul>
-
-        <div style={{ marginTop: 'auto' }}>
-          <button className="btn-danger" style={{ width: '100%' }} onClick={onLogout}>
-            {t('logout', language)}
-          </button>
-        </div>
       </div>
 
       {/* Main Panel Content */}
@@ -315,7 +410,7 @@ export default function TrainerDashboard({
             <span style={{ textTransform: 'uppercase', color: 'var(--accent-neon)', fontSize: '12px', fontWeight: 'bold' }}>{t('trainerPanel', language)}</span>
             <h2 style={{ fontSize: '28px', marginTop: '4px' }}>{t('hello', language)}, {user.fullName}!</h2>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div className="desktop-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             {/* Notification Bell Dropdown */}
             <div className="notification-container">
               <button type="button" className="notification-bell-btn" onClick={() => setNotifOpen(!notifOpen)}>
@@ -355,9 +450,28 @@ export default function TrainerDashboard({
               )}
             </div>
 
-            <div className="user-badge">
-              <div className="user-avatar">🏋️</div>
-              <span>{user.fullName} (Murabbiy)</span>
+            {/* User Profile Dropdown */}
+            <div className="user-badge-container">
+              <div className="user-badge" onClick={() => setUserMenuOpen(!userMenuOpen)}>
+                <div className="user-avatar">🏋️</div>
+                <span>{user.fullName}</span>
+                <span style={{ fontSize: '10px', marginLeft: '4px', opacity: 0.7 }}>▼</span>
+              </div>
+              
+              {userMenuOpen && (
+                <div className="user-dropdown">
+                  <div className="user-dropdown-info">
+                    <span style={{ fontWeight: 'bold', color: '#FFFFFF' }}>{user.fullName}</span>
+                    <span style={{ fontSize: '11px', color: 'var(--accent-neon)', textTransform: 'uppercase', marginTop: '2px' }}>
+                      {user.role}
+                    </span>
+                  </div>
+                  <div className="dropdown-divider"></div>
+                  <button className="dropdown-item logout-item" onClick={onLogout}>
+                    ↩️ {t('logout', language)}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -491,6 +605,34 @@ export default function TrainerDashboard({
                     {selectedClient.medicalConditions || t('feedbackEmpty', language)}
                   </p>
                 </div>
+              </div>
+            </div>
+
+            {/* Daily Smart Watch & Health Logs */}
+            <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <h3>⌚ Kunlik Smart Watch va Salomatlik Kundaligi</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '250px', overflowY: 'auto' }}>
+                {!selectedClient.activityLogs || selectedClient.activityLogs.length === 0 ? (
+                  <p style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Smart watch ma'lumotlari kiritilmagan</p>
+                ) : (
+                  selectedClient.activityLogs.map((al: any) => (
+                    <div key={al.id} style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border-glass)', padding: '12px', borderRadius: 'var(--radius-md)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '8px', color: 'var(--text-muted)' }}>
+                        <span>{new Date(al.activityDate).toLocaleDateString()}</span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px', fontSize: '13px' }}>
+                        <div>👟 Steps: <b>{al.steps?.toLocaleString() || '—'}</b></div>
+                        <div>🔥 Calories: <b>{al.caloriesBurned?.toLocaleString() || '—'}</b></div>
+                        <div>⏱️ Active: <b>{al.activeMinutes ? `${al.activeMinutes} min` : '—'}</b></div>
+                        <div>😴 Sleep: <b>{al.sleepHours ? `${al.sleepHours} hrs` : '—'}</b></div>
+                        <div>❤️ Puls: <b>{al.heartRate ? `${al.heartRate} bpm` : '—'}</b></div>
+                        <div>🩸 Bosim: <b>{al.bloodPressure || '—'}</b></div>
+                        <div>💨 SpO2: <b>{al.oxygenLevel ? `${al.oxygenLevel}%` : '—'}</b></div>
+                      </div>
+                      {al.notes && <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px', fontStyle: 'italic' }}>"{al.notes}"</div>}
+                    </div>
+                  ))
+                )}
               </div>
             </div>
 

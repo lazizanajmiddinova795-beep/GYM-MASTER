@@ -26,6 +26,7 @@ export default function ClientDashboard({
   setLanguage
 }: ClientDashboardProps) {
   const [activeTab, setActiveTab] = useState('summary');
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [profile, setProfile] = useState<any>({
     height: null,
     weight: null,
@@ -60,6 +61,9 @@ export default function ClientDashboard({
   const [actBurned, setActBurned] = useState('400');
   const [actSleep, setActSleep] = useState('8');
   const [actMood, setActMood] = useState('8');
+  const [actHeartRate, setActHeartRate] = useState('72');
+  const [actBloodPressure, setActBloodPressure] = useState('120/80');
+  const [actOxygen, setActOxygen] = useState('98');
   const [actNotes, setActNotes] = useState('');
 
   // Profile Form fields
@@ -237,7 +241,11 @@ export default function ClientDashboard({
         fat: Number(foodFat)
       });
       if (res.success) {
-        showNotification(t('foodLogSuccess', language));
+        if (window.triggerCelebration) {
+          window.triggerCelebration(t('foodLogSuccess', language), "To'g'ri ovqatlanish - kelajakdagi natijalarning tamal toshi!");
+        } else {
+          showNotification(t('foodLogSuccess', language));
+        }
         setFoodModalOpen(false);
         loadData();
       }
@@ -256,10 +264,17 @@ export default function ClientDashboard({
         caloriesBurned: actBurned,
         sleepHours: actSleep,
         moodScore: actMood,
+        heartRate: actHeartRate,
+        bloodPressure: actBloodPressure,
+        oxygenLevel: actOxygen,
         notes: actNotes
       });
       if (res.success) {
-        showNotification(t('activityLogSuccess', language));
+        if (window.triggerCelebration) {
+          window.triggerCelebration(t('activityLogSuccess', language), "Kunlik faollik va smart-soat ko'rsatkichlari saqlandi!");
+        } else {
+          showNotification(t('activityLogSuccess', language));
+        }
         setActModalOpen(false);
         loadData();
       }
@@ -268,12 +283,35 @@ export default function ClientDashboard({
     }
   };
 
+  // Complete Workout
+  const handleCompleteWorkout = async (id: string) => {
+    try {
+      const res = (api.client as any).completeWorkout(id);
+      // Since completeWorkout might return a promise, await it
+      const response = await res;
+      if (response.success) {
+        if (window.triggerCelebration) {
+          window.triggerCelebration("Mashg'ulot Bajarildi!", "Bugungi sinov muvaffaqiyatli yakunlandi! Siz yanada baquvvatroq bo'ldingiz!");
+        } else {
+          showNotification("Mashg'ulot bajarildi deb belgilandi!");
+        }
+        loadData();
+      }
+    } catch (err: any) {
+      showNotification(err.message || 'Xatolik yuz berdi', 'danger');
+    }
+  };
+
   // Submit Weight Update
   const handleUpdateWeightDirect = async (wVal: number) => {
     try {
       const res = await api.client.updateWeight(wVal);
       if (res.success) {
-        showNotification(t('weightUpdateSuccess', language));
+        if (window.triggerCelebration) {
+          window.triggerCelebration(t('weightUpdateSuccess', language), `Yangi vazn saqlandi: ${wVal} kg. Siz to'g'ri yo'ldasiz!`);
+        } else {
+          showNotification(t('weightUpdateSuccess', language));
+        }
         loadData();
       }
     } catch (err: any) {
@@ -311,7 +349,105 @@ export default function ClientDashboard({
 
   return (
     <div className="app-container">
-      {/* Sidebar navigation */}
+      {/* Mobile Top Bar */}
+      <div className="mobile-header">
+        <div className="mobile-logo-container">
+          <span style={{ fontSize: '20px' }}>💪</span>
+          <span className="logo-text" style={{ fontSize: '18px', fontWeight: 'bold' }}>GYM MASTER</span>
+        </div>
+        
+        <div className="mobile-header-actions">
+          {/* Notification Bell Dropdown */}
+          <div className="notification-container">
+            <button type="button" className="notification-bell-btn" onClick={() => setNotifOpen(!notifOpen)}>
+              🔔
+              {unreadCount > 0 && <span className="notification-ping"></span>}
+            </button>
+            
+            {notifOpen && (
+              <div className="notification-dropdown">
+                <div className="notification-dropdown-header">
+                  <h4>{t('notifications', language)}</h4>
+                  <span className="badge badge-info">{unreadCount} {t('unread', language)}</span>
+                </div>
+                <div className="notification-list-scroll">
+                  {notifications.length === 0 ? (
+                    <div className="notification-empty">{t('noNotifications', language)}</div>
+                  ) : (
+                    notifications.map(n => (
+                      <div 
+                        key={n.id} 
+                        className={`notification-item ${!n.isRead ? 'unread' : ''}`}
+                        onClick={() => {
+                          handleMarkRead(n.id);
+                          setNotifOpen(false);
+                        }}
+                      >
+                        <div className="notification-item-title">{n.title}</div>
+                        <div className="notification-item-desc">{n.message}</div>
+                        <div className="notification-item-time">
+                          {new Date(n.createdAt).toLocaleTimeString()}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* User Profile Dropdown */}
+          <div className="user-badge-container">
+            <div className="user-badge" onClick={() => setUserMenuOpen(!userMenuOpen)}>
+              <div className="user-avatar">👤</div>
+              <span>{user.fullName.split(' ')[0]}</span>
+              <span style={{ fontSize: '10px', marginLeft: '4px', opacity: 0.7 }}>▼</span>
+            </div>
+            
+            {userMenuOpen && (
+              <div className="user-dropdown">
+                <div className="user-dropdown-info">
+                  <span style={{ fontWeight: 'bold', color: '#FFFFFF' }}>{user.fullName}</span>
+                  <span style={{ fontSize: '11px', color: 'var(--accent-neon)', textTransform: 'uppercase', marginTop: '2px' }}>
+                    {user.role}
+                  </span>
+                </div>
+                <div className="dropdown-divider"></div>
+                <button className="dropdown-item logout-item" onClick={onLogout}>
+                  ↩️ {t('logout', language)}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <div className="mobile-bottom-nav">
+        <div className={`bottom-nav-item ${activeTab === 'summary' ? 'active' : ''}`} onClick={() => setActiveTab('summary')} title={t('summary', language)}>
+          📊
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'workouts' ? 'active' : ''}`} onClick={() => setActiveTab('workouts')} title={t('myWorkouts', language)}>
+          📅
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'nutrition' ? 'active' : ''}`} onClick={() => setActiveTab('nutrition')} title={t('nutrition', language)}>
+          🍏
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'profile' ? 'active' : ''}`} onClick={() => setActiveTab('profile')} title={t('clientProfile', language)}>
+          👤
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'feedback' ? 'active' : ''}`} onClick={() => setActiveTab('feedback')} title={t('ratingFeedback', language)}>
+          💬
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'crm' ? 'active' : ''}`} onClick={() => setActiveTab('crm')} title={t('myRequests', language)}>
+          💼
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'settings' ? 'active' : ''}`} onClick={() => setActiveTab('settings')} title={t('settings', language)}>
+          ⚙️
+        </div>
+      </div>
+
+      {/* Sidebar navigation for desktop */}
       <div className="sidebar">
         <div className="logo-container">
           <div style={{ fontSize: '28px' }}>💪</div>
@@ -341,12 +477,6 @@ export default function ClientDashboard({
             ⚙️ {t('settings', language)}
           </li>
         </ul>
-
-        <div style={{ marginTop: 'auto' }}>
-          <button className="btn-danger" style={{ width: '100%' }} onClick={onLogout}>
-            {t('logout', language)}
-          </button>
-        </div>
       </div>
 
       {/* Main Panel Content */}
@@ -356,7 +486,7 @@ export default function ClientDashboard({
             <span style={{ textTransform: 'uppercase', color: 'var(--accent-neon)', fontSize: '12px', fontWeight: 'bold' }}>{t('clientPanel', language)}</span>
             <h2 style={{ fontSize: '28px', marginTop: '4px' }}>{t('hello', language)}, {user.fullName}!</h2>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div className="desktop-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             {/* Notification Bell Dropdown */}
             <div className="notification-container">
               <button type="button" className="notification-bell-btn" onClick={() => setNotifOpen(!notifOpen)}>
@@ -396,9 +526,28 @@ export default function ClientDashboard({
               )}
             </div>
 
-            <div className="user-badge">
-              <div className="user-avatar">👤</div>
-              <span>{user.fullName}</span>
+            {/* User Profile Dropdown */}
+            <div className="user-badge-container">
+              <div className="user-badge" onClick={() => setUserMenuOpen(!userMenuOpen)}>
+                <div className="user-avatar">👤</div>
+                <span>{user.fullName}</span>
+                <span style={{ fontSize: '10px', marginLeft: '4px', opacity: 0.7 }}>▼</span>
+              </div>
+              
+              {userMenuOpen && (
+                <div className="user-dropdown">
+                  <div className="user-dropdown-info">
+                    <span style={{ fontWeight: 'bold', color: '#FFFFFF' }}>{user.fullName}</span>
+                    <span style={{ fontSize: '11px', color: 'var(--accent-neon)', textTransform: 'uppercase', marginTop: '2px' }}>
+                      {user.role}
+                    </span>
+                  </div>
+                  <div className="dropdown-divider"></div>
+                  <button className="dropdown-item logout-item" onClick={onLogout}>
+                    ↩️ {t('logout', language)}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -465,7 +614,7 @@ export default function ClientDashboard({
             </div>
 
             {/* Daily Calorie Widgets */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px' }}>
               <div className="glass-card">
                 <h3 style={{ marginBottom: '16px' }}>{t('caloriesBalance', language)}</h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -512,6 +661,57 @@ export default function ClientDashboard({
                   {profile.goal || t('feedbackEmpty', language)}
                 </p>
               </div>
+
+              {/* Smart Watch Daily Health Telemetry */}
+              <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <h3 style={{ marginBottom: '2px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  ⌚ Smart Watch Telemetriya
+                </h3>
+                <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '8px' }}>Bugungi kunlik salomatlik ko'rsatkichlari</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flexGrow: 1 }}>
+                  
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'rgba(240, 47, 194, 0.04)', borderRadius: '12px', border: '1px solid rgba(240, 47, 194, 0.15)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '20px', animation: 'heartbeat 1.2s infinite', display: 'inline-block' }}>❤️</span>
+                      <div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Yurak urishi (Puls)</div>
+                        <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#FFFFFF' }}>{dailyCalData.heartRate ? `${dailyCalData.heartRate} bpm` : '—'}</div>
+                      </div>
+                    </div>
+                    {dailyCalData.heartRate && (
+                      <span className={`badge ${dailyCalData.heartRate > 100 || dailyCalData.heartRate < 60 ? 'badge-warning' : 'badge-success'}`}>
+                        {dailyCalData.heartRate > 100 ? 'Tez' : dailyCalData.heartRate < 60 ? 'Sust' : 'Normal'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'rgba(0, 242, 254, 0.04)', borderRadius: '12px', border: '1px solid rgba(0, 242, 254, 0.15)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '20px' }}>🩸</span>
+                      <div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Qon bosimi</div>
+                        <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#FFFFFF' }}>{dailyCalData.bloodPressure || '—'}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'rgba(16, 185, 129, 0.04)', borderRadius: '12px', border: '1px solid rgba(16, 185, 129, 0.15)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '20px' }}>💨</span>
+                      <div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Kislorod darajasi (SpO2)</div>
+                        <div style={{ fontWeight: 'bold', fontSize: '14px', color: '#FFFFFF' }}>{dailyCalData.oxygenLevel ? `${dailyCalData.oxygenLevel}%` : '—'}</div>
+                      </div>
+                    </div>
+                    {dailyCalData.oxygenLevel && (
+                      <span className={`badge ${dailyCalData.oxygenLevel < 95 ? 'badge-danger' : 'badge-success'}`}>
+                        {dailyCalData.oxygenLevel < 95 ? 'Kam' : 'Normal'}
+                      </span>
+                    )}
+                  </div>
+
+                </div>
+              </div>
             </div>
           </div>
         )}
@@ -552,11 +752,21 @@ export default function ClientDashboard({
                         </td>
                         <td>{w.notes || '—'}</td>
                         <td>
-                          <span className={`badge ${
-                            w.status === 'completed' ? 'badge-success' : w.status === 'scheduled' ? 'badge-info' : 'badge-danger'
-                          }`}>
-                            {w.status}
-                          </span>
+                          {w.status === 'scheduled' ? (
+                            <button
+                              className="btn-primary"
+                              style={{ padding: '6px 12px', fontSize: '12px', whiteSpace: 'nowrap' }}
+                              onClick={() => handleCompleteWorkout(w.id)}
+                            >
+                              ✓ Bajarildi
+                            </button>
+                          ) : (
+                            <span className={`badge ${
+                              w.status === 'completed' ? 'badge-success' : 'badge-danger'
+                            }`}>
+                              {w.status === 'completed' ? 'Bajarilgan' : w.status}
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1057,6 +1267,41 @@ export default function ClientDashboard({
                   className="glow-input"
                   value={actMood}
                   onChange={(e) => setActMood(e.target.value)}
+                />
+              </div>
+
+              <h4 style={{ borderBottom: '1px solid var(--border-glass)', paddingBottom: '6px', color: 'var(--accent-neon)', marginTop: '8px' }}>⌚ Smart Watch Ko'rsatkichlari (Sog'liq)</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', marginBottom: '6px', color: 'var(--text-muted)' }}>Puls (yurak urishi) (bpm)</label>
+                  <input
+                    type="number"
+                    className="glow-input"
+                    value={actHeartRate}
+                    onChange={(e) => setActHeartRate(e.target.value)}
+                    placeholder="72"
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', marginBottom: '6px', color: 'var(--text-muted)' }}>Qon bosimi (mmHg)</label>
+                  <input
+                    type="text"
+                    className="glow-input"
+                    value={actBloodPressure}
+                    onChange={(e) => setActBloodPressure(e.target.value)}
+                    placeholder="120/80"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', marginBottom: '6px', color: 'var(--text-muted)' }}>Kislorod darajasi (SpO2 %)</label>
+                <input
+                  type="number"
+                  className="glow-input"
+                  value={actOxygen}
+                  onChange={(e) => setActOxygen(e.target.value)}
+                  placeholder="98"
                 />
               </div>
 

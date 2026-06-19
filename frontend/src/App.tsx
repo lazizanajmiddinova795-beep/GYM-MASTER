@@ -4,6 +4,8 @@ import Register from './pages/Register';
 import AdminDashboard from './pages/AdminDashboard';
 import TrainerDashboard from './pages/TrainerDashboard';
 import ClientDashboard from './pages/ClientDashboard';
+import CyberMotivationBackground from './components/CyberMotivationBackground';
+import TaskCelebration from './components/TaskCelebration';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -65,72 +67,82 @@ export default function App() {
     );
   }
 
-  // Unauthenticated routing
-  if (!currentUser) {
-    if (authScreen === 'register') {
+  const renderContent = () => {
+    // Unauthenticated routing
+    if (!currentUser) {
+      if (authScreen === 'register') {
+        return (
+          <Register
+            onRegisterSuccess={() => setAuthScreen('login')}
+            onNavigateToLogin={() => setAuthScreen('login')}
+          />
+        );
+      }
       return (
-        <Register
-          onRegisterSuccess={() => setAuthScreen('login')}
-          onNavigateToLogin={() => setAuthScreen('login')}
+        <Login
+          onLoginSuccess={handleLoginSuccess}
+          onNavigateToRegister={() => setAuthScreen('register')}
         />
       );
     }
-    return (
-      <Login
-        onLoginSuccess={handleLoginSuccess}
-        onNavigateToRegister={() => setAuthScreen('register')}
-      />
-    );
-  }
 
-  // Authenticated Role-Based Dashboard Routing
-  switch (currentUser.role) {
-    case 'admin':
-      return (
-        <AdminDashboard
-          user={currentUser}
-          onLogout={handleLogout}
-          theme={theme}
-          setTheme={setTheme}
-          font={font}
-          setFont={setFont}
-          language={language as any}
-          setLanguage={setLanguage}
-        />
-      );
-    case 'trainer':
-      return (
-        <TrainerDashboard
-          user={currentUser}
-          onLogout={handleLogout}
-          theme={theme}
-          setTheme={setTheme}
-          font={font}
-          setFont={setFont}
-          language={language as any}
-          setLanguage={setLanguage}
-        />
-      );
-    case 'client':
-      return (
-        <ClientDashboard
-          user={currentUser}
-          onLogout={handleLogout}
-          onProfileUpdate={handleProfileUpdate}
-          theme={theme}
-          setTheme={setTheme}
-          font={font}
-          setFont={setFont}
-          language={language as any}
-          setLanguage={setLanguage}
-        />
-      );
-    default:
-      return (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: '16px' }}>
-          <h3>Noma'lum foydalanuvchi roli!</h3>
-          <button className="btn-danger" onClick={handleLogout}>Chiqish</button>
-        </div>
-      );
-  }
+    // Authenticated Role-Based Dashboard Routing
+    switch (currentUser.role) {
+      case 'admin':
+        return (
+          <AdminDashboard
+            user={currentUser}
+            onLogout={handleLogout}
+            theme={theme}
+            setTheme={setTheme}
+            font={font}
+            setFont={setFont}
+            language={language as any}
+            setLanguage={setLanguage}
+          />
+        );
+      case 'trainer':
+        return (
+          <TrainerDashboard
+            user={currentUser}
+            onLogout={handleLogout}
+            theme={theme}
+            setTheme={setTheme}
+            font={font}
+            setFont={setFont}
+            language={language as any}
+            setLanguage={setLanguage}
+          />
+        );
+      case 'client':
+        return (
+          <ClientDashboard
+            user={currentUser}
+            onLogout={handleLogout}
+            onProfileUpdate={handleProfileUpdate}
+            theme={theme}
+            setTheme={setTheme}
+            font={font}
+            setFont={setFont}
+            language={language as any}
+            setLanguage={setLanguage}
+          />
+        );
+      default:
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: '16px' }}>
+            <h3>Noma'lum foydalanuvchi roli!</h3>
+            <button className="btn-danger" onClick={handleLogout}>Chiqish</button>
+          </div>
+        );
+    }
+  };
+
+  return (
+    <>
+      <CyberMotivationBackground />
+      <TaskCelebration />
+      {renderContent()}
+    </>
+  );
 }

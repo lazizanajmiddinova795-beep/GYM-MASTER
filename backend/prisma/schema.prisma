@@ -170,6 +170,9 @@ model ActivityLog {
   caloriesBurned Int?
   sleepHours     Float?
   moodScore      Int?
+  heartRate      Int?
+  bloodPressure  String?
+  oxygenLevel    Float?
   notes          String?
 }
 

@@ -934,7 +934,7 @@ startxref
 // Client Contracts Management
 export async function createClientContract(req: AuthRequest, res: Response) {
   try {
-    const { clientId, title, contractNumber, amount, startDate, endDate, status, details } = req.body;
+    const { clientId, type, title, contractNumber, amount, startDate, endDate, status, details } = req.body;
     if (!clientId || !title || !contractNumber || !startDate || !endDate || !status) {
       return res.status(400).json({ message: 'Barcha majburiy maydonlarni toldiring' });
     }
@@ -942,6 +942,7 @@ export async function createClientContract(req: AuthRequest, res: Response) {
     const clientContract = await prisma.clientContract.create({
       data: {
         clientId,
+        type: type || 'membership',
         title,
         contractNumber,
         amount: Number(amount) || 0,

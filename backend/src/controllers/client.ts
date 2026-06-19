@@ -179,7 +179,7 @@ export async function logCalories(req: AuthRequest, res: Response) {
     const client = await getClientByUserId(userId || '');
     if (!client) return res.status(404).json({ message: 'Mijoz topilmadi' });
 
-    const { steps, activeMinutes, caloriesBurned, sleepHours, moodScore, notes } = req.body;
+    const { steps, activeMinutes, caloriesBurned, sleepHours, moodScore, heartRate, bloodPressure, oxygenLevel, notes } = req.body;
 
     const activity = await prisma.activityLog.create({
       data: {
@@ -189,6 +189,9 @@ export async function logCalories(req: AuthRequest, res: Response) {
         caloriesBurned: caloriesBurned ? Number(caloriesBurned) : null,
         sleepHours: sleepHours ? Number(sleepHours) : null,
         moodScore: moodScore ? Number(moodScore) : null,
+        heartRate: heartRate ? Number(heartRate) : null,
+        bloodPressure: bloodPressure || null,
+        oxygenLevel: oxygenLevel ? Number(oxygenLevel) : null,
         notes,
         activityDate: new Date(),
       },
@@ -226,6 +229,7 @@ export async function getDailyCalories(req: AuthRequest, res: Response) {
 
     const totalEaten = foodToday.reduce((acc, f) => acc + f.totalCalories, 0);
     const totalBurned = activityToday.reduce((acc, a) => acc + (a.caloriesBurned || 0), 0);
+    const latestActivity = activityToday.length > 0 ? activityToday[activityToday.length - 1] : null;
 
     return res.json({
       success: true,
@@ -233,6 +237,10 @@ export async function getDailyCalories(req: AuthRequest, res: Response) {
         caloriesConsumed: totalEaten,
         caloriesBurned: totalBurned,
         netCalories: totalEaten - totalBurned,
+        heartRate: latestActivity?.heartRate || null,
+        bloodPressure: latestActivity?.bloodPressure || null,
+        oxygenLevel: latestActivity?.oxygenLevel || null,
+        steps: latestActivity?.steps || null,
       },
     });
   } catch (error) {
@@ -367,3 +375,32 @@ export async function getClientStatistics(req: AuthRequest, res: Response) {
     return res.status(500).json({ message: 'Statistikalarni olishda xatolik' });
   }
 }
+
+// 13. Complete Workout
+export async function completeWorkout(req: AuthRequest, res: Response) {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.id;
+    const client = await getClientByUserId(userId || '');
+    if (!client) return res.status(404).json({ message: 'Mijoz topilmadi' });
+
+    const workout = await prisma.workout.findUnique({
+      where: { id },
+    });
+
+    if (!workout || workout.clientId !== client.id) {
+      return res.status(404).json({ message: 'Mashg\'ulot topilmadi' });
+    }
+
+    const updatedWorkout = await prisma.workout.update({
+      where: { id },
+      data: { status: 'completed' },
+    });
+
+    return res.json({ success: true, data: updatedWorkout });
+  } catch (error) {
+    console.error('completeWorkout error:', error);
+    return res.status(500).json({ message: 'Mashg\'ulotni yakunlashda xatolik yuz berdi' });
+  }
+}
+

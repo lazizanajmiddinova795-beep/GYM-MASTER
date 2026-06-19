@@ -114,6 +114,7 @@ export const api = {
     updateWeight: (weight: number) => request('/client/weight', { method: 'PUT', body: JSON.stringify({ weight }) }),
     getBMI: () => request('/client/bmi'),
     getStatistics: () => request('/client/statistics'),
+    completeWorkout: (id: string) => request(`/client/workouts/${id}/complete`, { method: 'PUT' }),
   },
 
   // CRM & Notifications

@@ -26,6 +26,7 @@ export default function AdminDashboard({
   setLanguage
 }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [stats, setStats] = useState<any>({
     totalClients: 0,
     totalTrainers: 0,
@@ -1352,6 +1353,119 @@ export default function AdminDashboard({
 
   return (
     <div className="app-container">
+      {/* Mobile Top Bar */}
+      <div className="mobile-header">
+        <div className="mobile-logo-container">
+          <span style={{ fontSize: '20px' }}>💪</span>
+          <span className="logo-text" style={{ fontSize: '18px', fontWeight: 'bold' }}>GYM MASTER</span>
+        </div>
+        
+        <div className="mobile-header-actions">
+          {/* Notification Bell Dropdown */}
+          <div className="notification-container">
+            <button type="button" className="notification-bell-btn" onClick={() => setNotifOpen(!notifOpen)}>
+              🔔
+              {unreadCount > 0 && <span className="notification-ping"></span>}
+            </button>
+            
+            {notifOpen && (
+              <div className="notification-dropdown">
+                <div className="notification-dropdown-header">
+                  <h4>{t('notifications', language)}</h4>
+                  <span className="badge badge-info">{unreadCount} {t('unread', language)}</span>
+                </div>
+                <div className="notification-list-scroll">
+                  {notifications.length === 0 ? (
+                    <div className="notification-empty">{t('noNotifications', language)}</div>
+                  ) : (
+                    notifications.map(n => (
+                      <div 
+                        key={n.id} 
+                        className={`notification-item ${!n.isRead ? 'unread' : ''}`}
+                        onClick={() => {
+                          handleMarkRead(n.id);
+                          setNotifOpen(false);
+                        }}
+                      >
+                        <div className="notification-item-title">{n.title}</div>
+                        <div className="notification-item-desc">{n.message}</div>
+                        <div className="notification-item-time">
+                          {new Date(n.createdAt).toLocaleTimeString()}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* User Profile Dropdown */}
+          <div className="user-badge-container">
+            <div className="user-badge" onClick={() => setUserMenuOpen(!userMenuOpen)}>
+              <div className="user-avatar">👑</div>
+              <span>{user.fullName.split(' ')[0]}</span>
+              <span style={{ fontSize: '10px', marginLeft: '4px', opacity: 0.7 }}>▼</span>
+            </div>
+            
+            {userMenuOpen && (
+              <div className="user-dropdown">
+                <div className="user-dropdown-info">
+                  <span style={{ fontWeight: 'bold', color: '#FFFFFF' }}>{user.fullName}</span>
+                  <span style={{ fontSize: '11px', color: 'var(--accent-neon)', textTransform: 'uppercase', marginTop: '2px' }}>
+                    {user.role}
+                  </span>
+                </div>
+                <div className="dropdown-divider"></div>
+                <button className="dropdown-item logout-item" onClick={onLogout}>
+                  ↩️ {t('logout', language)}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <div className="mobile-bottom-nav">
+        <div className={`bottom-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={() => setActiveTab('dashboard')} title={t('dashboard', language)}>
+          📊
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'staff' ? 'active' : ''}`} onClick={() => {
+          setActiveTab('staff');
+          setSelectedStaff(null);
+        }} title={t('staff', language)}>
+          🧑‍💼
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'clients' ? 'active' : ''}`} onClick={() => setActiveTab('clients')} title={t('clients', language)}>
+          👥
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'memberships' ? 'active' : ''}`} onClick={() => setActiveTab('memberships')} title={t('memberships', language)}>
+          💳
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'finance' ? 'active' : ''}`} onClick={() => {
+          setActiveTab('finance');
+          setFinanceSubTab('income');
+        }} title={t('finance', language)}>
+          💰
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'crm' ? 'active' : ''}`} onClick={() => setActiveTab('crm')} title={t('crm', language)}>
+          💼
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'groups' ? 'active' : ''}`} onClick={() => setActiveTab('groups')} title={t('groups', language)}>
+          👥
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'suppliers' ? 'active' : ''}`} onClick={() => {
+          setActiveTab('suppliers');
+          setSuppliersSubTab('list');
+        }} title={t('suppliers', language)}>
+          🤝
+        </div>
+        <div className={`bottom-nav-item ${activeTab === 'settings' ? 'active' : ''}`} onClick={() => setActiveTab('settings')} title={t('settings', language)}>
+          ⚙️
+        </div>
+      </div>
+
       {/* Sidebar Navigation */}
       <div className="sidebar">
         <div className="logo-container">
@@ -1397,12 +1511,6 @@ export default function AdminDashboard({
             ⚙️ {t('settings', language)}
           </li>
         </ul>
-
-        <div style={{ marginTop: 'auto' }}>
-          <button className="btn-danger" style={{ width: '100%' }} onClick={onLogout}>
-            {t('logout', language)}
-          </button>
-        </div>
       </div>
 
       {/* Main Content Pane */}
@@ -1413,7 +1521,7 @@ export default function AdminDashboard({
             <span style={{ textTransform: 'uppercase', color: 'var(--accent-neon)', fontSize: '12px', fontWeight: 'bold' }}>{t('adminPanel', language)}</span>
             <h2 style={{ fontSize: '28px', marginTop: '4px' }}>{t('hello', language)}, {user.fullName}!</h2>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div className="desktop-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             {/* Notification Bell Dropdown */}
             <div className="notification-container">
               <button type="button" className="notification-bell-btn" onClick={() => setNotifOpen(!notifOpen)}>
@@ -1453,9 +1561,28 @@ export default function AdminDashboard({
               )}
             </div>
 
-            <div className="user-badge">
-              <div className="user-avatar">👑</div>
-              <span>{user.fullName} (Admin)</span>
+            {/* User Profile Dropdown */}
+            <div className="user-badge-container">
+              <div className="user-badge" onClick={() => setUserMenuOpen(!userMenuOpen)}>
+                <div className="user-avatar">👑</div>
+                <span>{user.fullName}</span>
+                <span style={{ fontSize: '10px', marginLeft: '4px', opacity: 0.7 }}>▼</span>
+              </div>
+              
+              {userMenuOpen && (
+                <div className="user-dropdown">
+                  <div className="user-dropdown-info">
+                    <span style={{ fontWeight: 'bold', color: '#FFFFFF' }}>{user.fullName}</span>
+                    <span style={{ fontSize: '11px', color: 'var(--accent-neon)', textTransform: 'uppercase', marginTop: '2px' }}>
+                      {user.role}
+                    </span>
+                  </div>
+                  <div className="dropdown-divider"></div>
+                  <button className="dropdown-item logout-item" onClick={onLogout}>
+                    ↩️ {t('logout', language)}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1916,96 +2043,96 @@ export default function AdminDashboard({
                 </tbody>
               </table>
             </div>
-
-            {/* Client Create/Edit Modal */}
-            {clientModalOpen && (
-              <div className="modal-overlay">
-                <div className="glass-card modal-content" style={{ maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto' }}>
-                  <div className="modal-header">
-                    <h3>👥 {editingClient ? 'Mijozni tahrirlash' : 'Yangi mijoz qo\'shish'}</h3>
-                    <button type="button" className="close-btn" onClick={() => setClientModalOpen(false)}>×</button>
-                  </div>
-                  <form onSubmit={handleSaveClient} style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                      <div>
-                        <label className="glow-label">{t('fullName', language)}</label>
-                        <input type="text" required className="glow-input" value={clFullName} onChange={(e) => setClFullName(e.target.value)} placeholder="Ali Valiyev" />
-                      </div>
-                      <div>
-                        <label className="glow-label">{t('phone', language)}</label>
-                        <input type="text" required className="glow-input" value={clPhone} onChange={(e) => setClPhone(e.target.value)} placeholder="+998901234567" />
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                      <div>
-                        <label className="glow-label">{t('email', language)}</label>
-                        <input type="email" required className="glow-input" value={clEmail} onChange={(e) => setClEmail(e.target.value)} placeholder="client@gym.uz" />
-                      </div>
-                      {!editingClient && (
-                        <div>
-                          <label className="glow-label">{t('password', language)}</label>
-                          <input type="password" required className="glow-input" value={clPassword} onChange={(e) => setClPassword(e.target.value)} placeholder="******" />
-                        </div>
-                      )}
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                      <div>
-                        <label className="glow-label">{t('dob', language)}</label>
-                        <input type="date" className="glow-input" value={clBirth} onChange={(e) => setClBirth(e.target.value)} />
-                      </div>
-                      <div>
-                        <label className="glow-label">{t('gender', language)}</label>
-                        <select className="glow-input" value={clGender} onChange={(e) => setClGender(e.target.value)}>
-                          <option value="male">{t('male', language)}</option>
-                          <option value="female">{t('female', language)}</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <h4 style={{ borderBottom: '1px solid var(--border-glass)', paddingBottom: '6px', color: 'var(--accent-neon)', marginTop: '10px' }}>🏃 Fitnes Parametrlari</h4>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                      <div>
-                        <label className="glow-label">{t('height', language)} (sm)</label>
-                        <input type="number" className="glow-input" value={clHeight} onChange={(e) => setClHeight(e.target.value)} placeholder="180" />
-                      </div>
-                      <div>
-                        <label className="glow-label">{t('weight', language)} (kg)</label>
-                        <input type="number" className="glow-input" value={clWeight} onChange={(e) => setClWeight(e.target.value)} placeholder="75" />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="glow-label">{t('fitnessGoal', language)}</label>
-                      <input type="text" className="glow-input" value={clGoal} onChange={(e) => setClGoal(e.target.value)} placeholder="Vazn yo'qotish, mushak massasini oshirish..." />
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                      <div>
-                        <label className="glow-label">{t('emergencyContact', language)}</label>
-                        <input type="text" className="glow-input" value={clEmergency} onChange={(e) => setClEmergency(e.target.value)} placeholder="Otasi: +998907654321" />
-                      </div>
-                      <div>
-                        <label className="glow-label">{t('medicalConditions', language)}</label>
-                        <input type="text" className="glow-input" value={clMedical} onChange={(e) => setClMedical(e.target.value)} placeholder="Allergiya, jarohatlar..." />
-                      </div>
-                    </div>
-
-                    <div className="modal-actions" style={{ marginTop: '15px' }}>
-                      <button type="button" className="btn-secondary" onClick={() => setClientModalOpen(false)}>
-                        {t('cancelBtn', language)}
-                      </button>
-                      <button type="submit" className="btn-primary">
-                        {t('save', language)}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            )}
           </div>
+        )}
+
+        {activeTab === 'clients' && clientModalOpen && (
+          <>
+            <div className="drawer-backdrop" onClick={() => setClientModalOpen(false)}></div>
+            <div className="side-drawer-right">
+              <div className="modal-header">
+                <h3>👥 {editingClient ? 'Mijozni tahrirlash' : 'Yangi mijoz qo\'shish'}</h3>
+                <button type="button" className="close-btn" style={{ background: 'none', border: 'none', color: '#FFFFFF', fontSize: '20px', cursor: 'pointer', opacity: 0.7 }} onClick={() => setClientModalOpen(false)}>×</button>
+              </div>
+              <form onSubmit={handleSaveClient} style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label className="glow-label">{t('fullName', language)}</label>
+                    <input type="text" required className="glow-input" value={clFullName} onChange={(e) => setClFullName(e.target.value)} placeholder="Ali Valiyev" />
+                  </div>
+                  <div>
+                    <label className="glow-label">{t('phone', language)}</label>
+                    <input type="text" required className="glow-input" value={clPhone} onChange={(e) => setClPhone(e.target.value)} placeholder="+998901234567" />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label className="glow-label">{t('email', language)}</label>
+                    <input type="email" required className="glow-input" value={clEmail} onChange={(e) => setClEmail(e.target.value)} placeholder="client@gym.uz" />
+                  </div>
+                  {!editingClient && (
+                    <div>
+                      <label className="glow-label">{t('password', language)}</label>
+                      <input type="password" required className="glow-input" value={clPassword} onChange={(e) => setClPassword(e.target.value)} placeholder="******" />
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label className="glow-label">{t('dob', language)}</label>
+                    <input type="date" className="glow-input" value={clBirth} onChange={(e) => setClBirth(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="glow-label">{t('gender', language)}</label>
+                    <select className="glow-input" value={clGender} onChange={(e) => setClGender(e.target.value)}>
+                      <option value="male">{t('male', language)}</option>
+                      <option value="female">{t('female', language)}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <h4 style={{ borderBottom: '1px solid var(--border-glass)', paddingBottom: '6px', color: 'var(--accent-neon)', marginTop: '10px' }}>🏃 Fitnes Parametrlari</h4>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label className="glow-label">{t('height', language)} (sm)</label>
+                    <input type="number" className="glow-input" value={clHeight} onChange={(e) => setClHeight(e.target.value)} placeholder="180" />
+                  </div>
+                  <div>
+                    <label className="glow-label">{t('weight', language)} (kg)</label>
+                    <input type="number" className="glow-input" value={clWeight} onChange={(e) => setClWeight(e.target.value)} placeholder="75" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="glow-label">{t('fitnessGoal', language)}</label>
+                  <input type="text" className="glow-input" value={clGoal} onChange={(e) => setClGoal(e.target.value)} placeholder="Vazn yo'qotish, mushak massasini oshirish..." />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label className="glow-label">{t('emergencyContact', language)}</label>
+                    <input type="text" className="glow-input" value={clEmergency} onChange={(e) => setClEmergency(e.target.value)} placeholder="Otasi: +998907654321" />
+                  </div>
+                  <div>
+                    <label className="glow-label">{t('medicalConditions', language)}</label>
+                    <input type="text" className="glow-input" value={clMedical} onChange={(e) => setClMedical(e.target.value)} placeholder="Allergiya, jarohatlar..." />
+                  </div>
+                </div>
+
+                <div className="modal-actions" style={{ marginTop: '25px', display: 'flex', gap: '12px' }}>
+                  <button type="button" className="btn-secondary" style={{ flex: 1 }} onClick={() => setClientModalOpen(false)}>
+                    {t('cancelBtn', language)}
+                  </button>
+                  <button type="submit" className="btn-primary" style={{ flex: 1 }}>
+                    {t('save', language)}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </>
         )}
 
 
@@ -2276,11 +2403,14 @@ export default function AdminDashboard({
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '8px', color: 'var(--text-muted)' }}>
                               <span>{new Date(al.activityDate).toLocaleDateString()}</span>
                             </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '8px', fontSize: '13px' }}>
                               <div>👟 Steps: <b>{al.steps?.toLocaleString() || '—'}</b></div>
                               <div>🔥 Calories: <b>{al.caloriesBurned?.toLocaleString() || '—'}</b></div>
                               <div>⏱️ Active: <b>{al.activeMinutes ? `${al.activeMinutes} min` : '—'}</b></div>
                               <div>😴 Sleep: <b>{al.sleepHours ? `${al.sleepHours} hrs` : '—'}</b></div>
+                              <div>❤️ Puls: <b>{al.heartRate ? `${al.heartRate} bpm` : '—'}</b></div>
+                              <div>🩸 Bosim: <b>{al.bloodPressure || '—'}</b></div>
+                              <div>💨 SpO2: <b>{al.oxygenLevel ? `${al.oxygenLevel}%` : '—'}</b></div>
                             </div>
                             {al.notes && <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px', fontStyle: 'italic' }}>"{al.notes}"</div>}
                           </div>
@@ -2350,64 +2480,63 @@ export default function AdminDashboard({
                     </tbody>
                   </table>
                 </div>
+              </div>
+            )}
 
-                {/* Localized Modal for Adding Client Contract */}
-                {clientContractModalOpen && (
-                  <div className="modal-overlay">
-                    <div className="glass-card modal-content" style={{ maxWidth: '500px' }}>
-                      <div className="modal-header">
-                        <h3>📄 {t('addClientContract', language)}</h3>
-                        <button type="button" className="close-btn" onClick={() => setClientContractModalOpen(false)}>×</button>
-                      </div>
-                      <form onSubmit={handleSaveClientContract} style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
-                        <div>
-                          <label className="glow-label">{t('title', language)}</label>
-                          <input type="text" required className="glow-input" value={ccTitle} onChange={(e) => setCcTitle(e.target.value)} placeholder="Yillik a'zolik shartnomasi" />
-                        </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                          <div>
-                            <label className="glow-label">{t('contractNumber', language)}</label>
-                            <input type="text" required className="glow-input" value={ccNumber} onChange={(e) => setCcNumber(e.target.value)} />
-                          </div>
-                          <div>
-                            <label className="glow-label">{t('amount', language)}</label>
-                            <input type="number" required className="glow-input" value={ccAmount} onChange={(e) => setCcAmount(e.target.value)} />
-                          </div>
-                        </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                          <div>
-                            <label className="glow-label">Boshlanish sanasi</label>
-                            <input type="date" required className="glow-input" value={ccStart} onChange={(e) => setCcStart(e.target.value)} />
-                          </div>
-                          <div>
-                            <label className="glow-label">Tugash sanasi</label>
-                            <input type="date" required className="glow-input" value={ccEnd} onChange={(e) => setCcEnd(e.target.value)} />
-                          </div>
-                        </div>
-                        <div>
-                          <label className="glow-label">{t('status', language)}</label>
-                          <select className="glow-input" value={ccStatus} onChange={(e) => setCcStatus(e.target.value)}>
-                            <option value="active">Active</option>
-                            <option value="terminated">Terminated</option>
-                            <option value="completed">Completed</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="glow-label">{t('description', language)}</label>
-                          <textarea className="glow-input" rows={3} value={ccDetails} onChange={(e) => setCcDetails(e.target.value)} placeholder="Shartnoma shartlari..."></textarea>
-                        </div>
-                        <div className="modal-actions" style={{ marginTop: '10px' }}>
-                          <button type="button" className="btn-secondary" onClick={() => setClientContractModalOpen(false)}>
-                            {t('cancelBtn', language)}
-                          </button>
-                          <button type="submit" className="btn-primary">
-                            {t('save', language)}
-                          </button>
-                        </div>
-                      </form>
-                    </div>
+            {clientDetailSubTab === 'contracts' && clientContractModalOpen && (
+              <div className="modal-overlay">
+                <div className="glass-card modal-content" style={{ maxWidth: '500px' }}>
+                  <div className="modal-header">
+                    <h3>📄 {t('addClientContract', language)}</h3>
+                    <button type="button" className="close-btn" onClick={() => setClientContractModalOpen(false)}>×</button>
                   </div>
-                )}
+                  <form onSubmit={handleSaveClientContract} style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
+                    <div>
+                      <label className="glow-label">{t('title', language)}</label>
+                      <input type="text" required className="glow-input" value={ccTitle} onChange={(e) => setCcTitle(e.target.value)} placeholder="Yillik a'zolik shartnomasi" />
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div>
+                        <label className="glow-label">{t('contractNumber', language)}</label>
+                        <input type="text" required className="glow-input" value={ccNumber} onChange={(e) => setCcNumber(e.target.value)} />
+                      </div>
+                      <div>
+                        <label className="glow-label">{t('amount', language)}</label>
+                        <input type="number" required className="glow-input" value={ccAmount} onChange={(e) => setCcAmount(e.target.value)} />
+                      </div>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div>
+                        <label className="glow-label">Boshlanish sanasi</label>
+                        <input type="date" required className="glow-input" value={ccStart} onChange={(e) => setCcStart(e.target.value)} />
+                      </div>
+                      <div>
+                        <label className="glow-label">Tugash sanasi</label>
+                        <input type="date" required className="glow-input" value={ccEnd} onChange={(e) => setCcEnd(e.target.value)} />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="glow-label">{t('status', language)}</label>
+                      <select className="glow-input" value={ccStatus} onChange={(e) => setCcStatus(e.target.value)}>
+                        <option value="active">Active</option>
+                        <option value="terminated">Terminated</option>
+                        <option value="completed">Completed</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="glow-label">{t('description', language)}</label>
+                      <textarea className="glow-input" rows={3} value={ccDetails} onChange={(e) => setCcDetails(e.target.value)} placeholder="Shartnoma shartlari..."></textarea>
+                    </div>
+                    <div className="modal-actions" style={{ marginTop: '10px' }}>
+                      <button type="button" className="btn-secondary" onClick={() => setClientContractModalOpen(false)}>
+                        {t('cancelBtn', language)}
+                      </button>
+                      <button type="submit" className="btn-primary">
+                        {t('save', language)}
+                      </button>
+                    </div>
+                  </form>
+                </div>
               </div>
             )}
 
