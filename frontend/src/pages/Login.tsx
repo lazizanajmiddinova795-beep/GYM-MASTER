@@ -31,11 +31,6 @@ export default function Login({ onLoginSuccess, onNavigateToRegister }: LoginPro
     }
   };
 
-  const handleQuickSelect = (roleEmail: string, rolePass: string) => {
-    setEmail(roleEmail);
-    setPassword(rolePass);
-  };
-
   return (
     <div style={{
       display: 'flex',
@@ -105,40 +100,6 @@ export default function Login({ onLoginSuccess, onNavigateToRegister }: LoginPro
               Ro'yxatdan o'tish
             </span>
           </p>
-        </div>
-
-        {/* Quick Testing Credentials */}
-        <div style={{
-          marginTop: '30px',
-          paddingTop: '20px',
-          borderTop: '1px solid var(--border-glass)'
-        }}>
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '12px', fontWeight: '600', textAlign: 'center' }}>
-            Tezkor testlash (Rollar bo'yicha kirish):
-          </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <button
-              onClick={() => handleQuickSelect('admin@gym.com', 'Admin123!')}
-              className="btn-secondary"
-              style={{ padding: '8px', fontSize: '12px', justifyContent: 'flex-start' }}
-            >
-              👑 Admin sifatida kirish
-            </button>
-            <button
-              onClick={() => handleQuickSelect('trainer@gym.com', 'Trainer123!')}
-              className="btn-secondary"
-              style={{ padding: '8px', fontSize: '12px', justifyContent: 'flex-start' }}
-            >
-              🏋️‍♂️ Murabbiy sifatida kirish
-            </button>
-            <button
-              onClick={() => handleQuickSelect('client@gym.com', 'Client123!')}
-              className="btn-secondary"
-              style={{ padding: '8px', fontSize: '12px', justifyContent: 'flex-start' }}
-            >
-              👤 Mijoz sifatida kirish
-            </button>
-          </div>
         </div>
       </div>
     </div>
