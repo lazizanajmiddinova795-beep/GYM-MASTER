@@ -72,7 +72,9 @@ export const api = {
     getExpenses: () => request('/admin/expenses'),
     createExpense: (body: any) => request('/admin/expenses', { method: 'POST', body: JSON.stringify(body) }),
     deleteExpense: (id: string) => request(`/admin/expenses/${id}`, { method: 'DELETE' }),
+    getTrainerFinanceStats: () => request('/admin/finance/trainer-stats'),
     getClientById: (id: string) => request(`/admin/clients/${id}`),
+    updateClient: (id: string, body: any) => request(`/admin/clients/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
     getTrainerById: (id: string) => request(`/admin/trainers/${id}`),
     
     getSuppliers: () => request('/admin/suppliers'),
@@ -125,5 +127,12 @@ export const api = {
     sendBroadcast: (body: any) => request('/crm/notifications/broadcast', { method: 'POST', body: JSON.stringify(body) }),
     createFeedback: (body: any) => request('/crm/feedback', { method: 'POST', body: JSON.stringify(body) }),
     getFeedbacks: () => request('/crm/feedback'),
+    createClientContract: (body: any) => request('/admin/clients/contracts', { method: 'POST', body: JSON.stringify(body) }),
+    deleteClientContract: (id: string) => request(`/admin/clients/contracts/${id}`, { method: 'DELETE' }),
+    generateAiMessage: (body: any) => request('/admin/crm/ai-generate', { method: 'POST', body: JSON.stringify(body) }),
+    sendSocialMessage: (body: any) => request('/admin/crm/social-send', { method: 'POST', body: JSON.stringify(body) }),
+    getCrmStats: () => request('/admin/crm/stats'),
+    getGamificationLeaderboard: () => request('/admin/gamification/leaderboard'),
+    awardGamificationAchievement: (body: any) => request('/admin/gamification/award', { method: 'POST', body: JSON.stringify(body) }),
   },
 };

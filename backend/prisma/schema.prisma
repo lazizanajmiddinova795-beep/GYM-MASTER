@@ -25,16 +25,46 @@ model User {
 }
 
 model Client {
-  id                String             @id @default(uuid())
-  userId            String             @unique
-  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  height            Float?
-  weight            Float?
-  bmi               Float?
-  goal              String?
-  medicalConditions String?
-  emergencyContact  String?
-  createdAt         DateTime           @default(now())
+  id                        String             @id @default(uuid())
+  userId                    String             @unique
+  user                      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Advanced Personal & Fitness Profile
+  address                   String?
+  emergencyContactName      String?
+  emergencyContact          String?
+  
+  height                    Float?
+  weight                    Float?
+  goalWeight                Float?
+  bmi                       Float?
+  bodyFatPercentage         Float?
+  muscleMass                Float?
+  goal                      String?            // mapped to fitness_goal
+  experienceLevel           String?            // beginner, intermediate, advanced
+  medicalConditions         String?            // comma-separated
+  allergies                 String?            // comma-separated
+  preferredWorkoutTime      String?            // morning, afternoon, evening
+  trainingDaysPerWeek       Int                @default(3)
+  
+  // Communication Preferences
+  preferredChannel          String             @default("telegram") // telegram, whatsapp, sms, email
+  lastContact               DateTime?
+  contactFrequency          String             @default("weekly")
+  emailOptIn                Boolean            @default(true)
+  smsOptIn                  Boolean            @default(true)
+  telegramChatId            String?            // For actual Telegram Bot sending
+  
+  // Engagement Stats
+  totalVisits               Int                @default(0)
+  totalWorkouts             Int                @default(0)
+  checkinsThisMonth         Int                @default(0)
+  streakDays                Int                @default(0)
+  totalSpent                Float              @default(0.0)
+  averageVisitDuration      Int                @default(60) // minutes
+  lastVisit                 DateTime?
+
+  createdAt                 DateTime           @default(now())
 
   memberships       ClientMembership[]
   payments          Payment[]
@@ -42,6 +72,9 @@ model Client {
   foodLogs          DailyFoodTracker[]
   activityLogs      ActivityLog[]
   groups            Group[]
+  contracts         ClientContract[]
+  messageLogs       ClientMessageLog[]
+  achievements      ClientAchievement[]
 }
 
 model Trainer {
@@ -240,4 +273,43 @@ model Contract {
   details        String?
   createdAt      DateTime @default(now())
 }
+
+model ClientContract {
+  id             String   @id @default(uuid())
+  clientId       String
+  client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type           String   // membership, personal_training, nutrition_plan, corporative
+  title          String
+  contractNumber String
+  amount         Float
+  startDate      DateTime
+  endDate        DateTime
+  status         String   // draft, pending_signature, signed, terminated, completed
+  documentUrl    String?
+  signatureUrl   String?
+  details        String?
+  createdAt      DateTime @default(now())
+}
+
+model ClientMessageLog {
+  id           String   @id @default(uuid())
+  clientId     String
+  client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  channel      String   // Telegram, SMS, WhatsApp
+  templateType String   // welcome, workout_reminder, membership_expiring, inactivity_alert, achievement_celebration, progress_update, nutrition_tip, birthday_greeting, feedback_request, special_offer, custom
+  messageText  String
+  sentStatus   String   // sent, failed
+  createdAt    DateTime @default(now())
+}
+
+model ClientAchievement {
+  id             String   @id @default(uuid())
+  clientId       String
+  client         Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  achievementKey String   // first_workout, perfect_attendance, nutrition_expert, etc.
+  points         Int
+  awardedAt      DateTime @default(now())
+}
+
+
 

@@ -25,6 +25,7 @@ import {
   createExpense,
   deleteExpense,
   getAdminClientById,
+  updateAdminClient,
   getAdminTrainerById,
   getSuppliers,
   createSupplier,
@@ -34,7 +35,11 @@ import {
   createContract,
   updateContract,
   deleteContract,
-  downloadContractPdf
+  downloadContractPdf,
+  createClientContract,
+  deleteClientContract,
+  generateAiMessage,
+  sendSocialMessage
 } from '../controllers/admin';
 
 const router = Router();
@@ -82,6 +87,7 @@ router.delete('/expenses/:id', deleteExpense);
 
 // Clients
 router.get('/clients/:id', getAdminClientById);
+router.put('/clients/:id', updateAdminClient);
 
 // Trainers detailed info
 router.get('/trainers/:id', getAdminTrainerById);
@@ -99,4 +105,20 @@ router.put('/contracts/:id', updateContract);
 router.delete('/contracts/:id', deleteContract);
 router.get('/contracts/:id/download', downloadContractPdf);
 
+// Client Contracts
+router.post('/clients/contracts', createClientContract);
+router.delete('/clients/contracts/:id', deleteClientContract);
+
+// AI CRM & Messaging
+router.post('/crm/ai-generate', generateAiMessage);
+router.post('/crm/social-send', sendSocialMessage);
+
+// New CRM Dashboard Stats, Gamification Leaderboard & Awards
+import { getCrmStats, getLeaderboard, awardAchievement, getTrainerFinanceStats } from '../controllers/admin';
+router.get('/crm/stats', getCrmStats);
+router.get('/gamification/leaderboard', getLeaderboard);
+router.post('/gamification/award', awardAchievement);
+router.get('/finance/trainer-stats', getTrainerFinanceStats);
+
 export default router;
+

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
 import { t, type Language } from '../services/translations';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 interface AdminDashboardProps {
   user: any;
@@ -93,7 +95,11 @@ export default function AdminDashboard({
   const [gClientIds, setGClientIds] = useState<string[]>([]);
 
   // Finance Sub-tab & Expenses States
-  const [financeSubTab, setFinanceSubTab] = useState('income');
+  // Redesigned Finance States
+  const [financeSubTab, setFinanceSubTab] = useState('transactions'); // 'transactions' or 'reports'
+  const [transactionType, setTransactionType] = useState('income'); // 'income' or 'expenses'
+  const [reportsTab, setReportsTab] = useState('expensesList'); // 'expensesList' or 'staffSalaries'
+  const [trainerFinanceStats, setTrainerFinanceStats] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [exAmount, setExAmount] = useState('');
@@ -146,6 +152,44 @@ export default function AdminDashboard({
   const [conEnd, setConEnd] = useState('');
   const [conStatus, setConStatus] = useState('active'); // active, terminated, completed
   const [conDetails, setConDetails] = useState('');
+
+  // Client CRM & Contracts & AI states
+  const [clientDetailSubTab, setClientDetailSubTab] = useState('info'); // 'info' | 'contracts' | 'crm'
+  const [clientContractModalOpen, setClientContractModalOpen] = useState(false);
+  const [ccTitle, setCcTitle] = useState('');
+  const [ccNumber, setCcNumber] = useState('');
+  const [ccAmount, setCcAmount] = useState('0');
+  const [ccStart, setCcStart] = useState('');
+  const [ccEnd, setCcEnd] = useState('');
+  const [ccStatus, setCcStatus] = useState('active');
+  const [ccDetails, setCcDetails] = useState('');
+
+  const [aiTemplate, setAiTemplate] = useState('payment_delay');
+  const [aiChannel, setAiChannel] = useState('Telegram');
+  const [aiText, setAiText] = useState('');
+  const [aiCustomNotes, setAiCustomNotes] = useState('');
+  const [aiGenerating, setAiGenerating] = useState(false);
+  
+  // CRM indicators & leaderboards
+  const [crmSubTab, setCrmSubTab] = useState('pipeline'); // 'pipeline' | 'stats' | 'leaderboard'
+  const [crmStats, setCrmStats] = useState<any>(null);
+  const [leaderboard, setLeaderboard] = useState<any[]>([]);
+
+  // Client CRUD states
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [editingClient, setEditingClient] = useState<any>(null);
+  const [clFullName, setClFullName] = useState('');
+  const [clEmail, setClEmail] = useState('');
+  const [clPhone, setClPhone] = useState('');
+  const [clPassword, setClPassword] = useState('');
+  const [clBirth, setClBirth] = useState('');
+  const [clGender, setClGender] = useState('male');
+  const [clGoal, setClGoal] = useState('');
+  const [clHeight, setClHeight] = useState('');
+  const [clWeight, setClWeight] = useState('');
+  const [clEmergency, setClEmergency] = useState('');
+  const [clMedical, setClMedical] = useState('');
+
   const getTrainerName = (trainerId: string) => {
     const tr = trainers.find(t => t.id === trainerId);
     return tr ? tr.user?.fullName : '';
@@ -227,6 +271,20 @@ export default function AdminDashboard({
     try {
       const res = await api.crm.getFeedbacks();
       if (res.success) setFeedbacks(res.data);
+    } catch (err) {}
+  };
+
+  const loadCrmStats = async () => {
+    try {
+      const res = await api.crm.getCrmStats();
+      if (res.success) setCrmStats(res.data);
+    } catch (err) {}
+  };
+
+  const loadLeaderboard = async () => {
+    try {
+      const res = await api.crm.getGamificationLeaderboard();
+      if (res.success) setLeaderboard(res.data);
     } catch (err) {}
   };
 
@@ -364,6 +422,13 @@ export default function AdminDashboard({
     } catch (err) {}
   };
 
+  const loadTrainerFinanceStats = async () => {
+    try {
+      const res = await api.admin.getTrainerFinanceStats();
+      if (res.success) setTrainerFinanceStats(res.data);
+    } catch (err) {}
+  };
+
   const openCreateGroup = () => {
     setEditingGroup(null);
     setGName('');
@@ -497,6 +562,161 @@ export default function AdminDashboard({
     }
   };
 
+  const handleExportPDF = (type: string) => {
+    const doc = new jsPDF();
+    doc.setFont('helvetica');
+    
+    if (type === 'income') {
+      doc.setFontSize(16);
+      doc.text('Kirim Tranzaksiyalari Hisoboti', 14, 20);
+      doc.setFontSize(10);
+      doc.text(`Sana: ${new Date().toLocaleDateString()}`, 14, 26);
+      
+      const headers = ['Mijoz', 'Summa (UZS)', 'To\'lov turi', 'Tranzaksiya ID', 'Izoh', 'Sana', 'Holati'];
+      const rows = payments.map(p => [
+        p.client?.user?.fullName || 'Noma\'lum',
+        p.amount.toLocaleString(),
+        p.paymentType,
+        p.transactionId || '—',
+        p.description || '—',
+        new Date(p.paymentDate).toLocaleDateString(),
+        p.status === 'successful' ? 'Muvaffaqiyatli' : p.status === 'pending' ? 'Kutilmoqda' : 'Xato'
+      ]);
+      
+      autoTable(doc, {
+        startY: 32,
+        head: [headers],
+        body: rows,
+        theme: 'grid',
+        headStyles: { fillColor: [46, 204, 113] }
+      });
+      doc.save('kirimlar_hisoboti.pdf');
+    } else if (type === 'expenses') {
+      doc.setFontSize(16);
+      doc.text('Chiqim Tranzaksiyalari Hisoboti', 14, 20);
+      doc.setFontSize(10);
+      doc.text(`Sana: ${new Date().toLocaleDateString()}`, 14, 26);
+      
+      const headers = ['Kategoriya', 'Summa (UZS)', 'Tavsif', 'Sana'];
+      const rows = expenses.map(ex => [
+        ex.category,
+        ex.amount.toLocaleString(),
+        ex.description || '—',
+        new Date(ex.expenseDate).toLocaleDateString()
+      ]);
+      
+      autoTable(doc, {
+        startY: 32,
+        head: [headers],
+        body: rows,
+        theme: 'grid',
+        headStyles: { fillColor: [231, 76, 60] }
+      });
+      doc.save('chiqimlar_hisoboti.pdf');
+    } else if (type === 'category_summary') {
+      doc.setFontSize(16);
+      doc.text('Kategoriyalar bo‘yicha Xarajatlar Hisoboti', 14, 20);
+      doc.setFontSize(10);
+      doc.text(`Sana: ${new Date().toLocaleDateString()}`, 14, 26);
+      
+      const categoryTotals = expenses.reduce((acc: any, curr: any) => {
+        acc[curr.category] = (acc[curr.category] || 0) + curr.amount;
+        return acc;
+      }, {});
+      
+      const headers = ['Kategoriya', 'Umumiy Summa (UZS)'];
+      const rows = Object.keys(categoryTotals).map(cat => [
+        cat,
+        categoryTotals[cat].toLocaleString()
+      ]);
+      
+      autoTable(doc, {
+        startY: 32,
+        head: [headers],
+        body: rows,
+        theme: 'grid',
+        headStyles: { fillColor: [155, 89, 182] }
+      });
+      doc.save('xarajatlar_tahlili_hisoboti.pdf');
+    } else if (type === 'staff_salaries') {
+      doc.setFontSize(16);
+      doc.text('Xodimlar Oyliklari va Ish Vaqti Hisoboti', 14, 20);
+      doc.setFontSize(10);
+      doc.text(`Sana: ${new Date().toLocaleDateString()}`, 14, 26);
+      
+      const headers = ['Xodim (Murabbiy)', 'Soatbay Narxi (UZS)', 'Mashg‘ulotlar', 'Ishlagan Soati', 'Hisoblangan Oylik (UZS)'];
+      const rows = trainerFinanceStats.map(t => [
+        t.fullName,
+        (t.pricePerHour || 0).toLocaleString(),
+        t.completedWorkouts.toString(),
+        t.totalHours.toString(),
+        t.estimatedSalary.toLocaleString()
+      ]);
+      
+      autoTable(doc, {
+        startY: 32,
+        head: [headers],
+        body: rows,
+        theme: 'grid',
+        headStyles: { fillColor: [52, 152, 219] }
+      });
+      doc.save('xodimlar_oyliklari_hisoboti.pdf');
+    } else if (type === 'financial_summary') {
+      doc.setFontSize(16);
+      doc.text('Tizimning Umumiy Balans Hisoboti', 14, 20);
+      doc.setFontSize(10);
+      doc.text(`Sana: ${new Date().toLocaleDateString()}`, 14, 26);
+      
+      const totalIncome = payments.reduce((acc, curr) => acc + curr.amount, 0);
+      const totalExpenses = expenses.reduce((acc, curr) => acc + curr.amount, 0);
+      const netProfit = totalIncome - totalExpenses;
+      
+      const headers = ['Ko‘rsatkich nomi', 'Qiymat'];
+      const rows = [
+        ['Jami Kirim (Abonementlar & To\'lovlar)', `${totalIncome.toLocaleString()} UZS`],
+        ['Jami Chiqim (Xarajatlar & Oyliklar)', `${totalExpenses.toLocaleString()} UZS`],
+        ['Sofi Foyda / Zarar', `${netProfit.toLocaleString()} UZS`],
+        ['Kirim tranzaksiyalari soni', payments.length.toString()],
+        ['Chiqim tranzaksiyalari soni', expenses.length.toString()],
+      ];
+      
+      autoTable(doc, {
+        startY: 32,
+        head: [headers],
+        body: rows,
+        theme: 'grid',
+        headStyles: { fillColor: [241, 196, 15] },
+        columnStyles: { 1: { fontStyle: 'bold' } }
+      });
+      doc.save('umumiy_balans_hisoboti.pdf');
+    } else if (type === 'payment_types_summary') {
+      doc.setFontSize(16);
+      doc.text('To‘lov Turlari bo‘yicha Kirim Hisoboti', 14, 20);
+      doc.setFontSize(10);
+      doc.text(`Sana: ${new Date().toLocaleDateString()}`, 14, 26);
+      
+      const typeTotals = payments.reduce((acc: any, curr: any) => {
+        acc[curr.paymentType] = (acc[curr.paymentType] || 0) + curr.amount;
+        return acc;
+      }, {});
+      
+      const headers = ['To‘lov Turi', 'Kirim Summasi (UZS)'];
+      const rows = Object.keys(typeTotals).map(t => [
+        t,
+        typeTotals[t].toLocaleString()
+      ]);
+      
+      autoTable(doc, {
+        startY: 32,
+        head: [headers],
+        body: rows,
+        theme: 'grid',
+        headStyles: { fillColor: [52, 73, 94] }
+      });
+      doc.save('tolov_turlari_hisoboti.pdf');
+    }
+  };
+
   useEffect(() => {
      loadStats();
      loadUsers();
@@ -510,6 +730,9 @@ export default function AdminDashboard({
      loadExpenses();
      loadSuppliers();
      loadContracts();
+     loadCrmStats();
+     loadLeaderboard();
+     loadTrainerFinanceStats();
   }, []);
 
   // User CRUD handlers
@@ -934,19 +1157,196 @@ export default function AdminDashboard({
       showNotification(err.message || 'Yuklab olishda xatolik', 'danger');
     }
   };
-  // Reports generation handler
-  const [genReportData, setGenReportData] = useState<any>(null);
-  const [reportType, setReportType] = useState('clients');
 
-  const handleGenerateReport = async () => {
+  // Client Contracts Action Handlers
+  const handleSaveClientContract = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClient) return;
     try {
-      const res = await api.admin.generateReport(reportType);
+      const res = await api.crm.createClientContract({
+        clientId: selectedClient.id,
+        title: ccTitle,
+        contractNumber: ccNumber,
+        amount: Number(ccAmount) || 0,
+        startDate: ccStart,
+        endDate: ccEnd,
+        status: ccStatus,
+        details: ccDetails,
+      });
       if (res.success) {
-        setGenReportData(res.data);
-        showNotification('Hisobot muvaffaqiyatli yaratildi!');
+        showNotification('Mijoz shartnomasi muvaffaqiyatli qoshildi!');
+        // Reload selected client
+        const detailRes = await api.admin.getClientById(selectedClient.id);
+        if (detailRes.success) {
+          setSelectedClient(detailRes.data);
+        }
+        setClientContractModalOpen(false);
       }
     } catch (err: any) {
-      showNotification('Hisobot yaratishda xatolik', 'danger');
+      showNotification(err.message || 'Shartnomani saqlashda xatolik yuz berdi', 'danger');
+    }
+  };
+
+  const handleDeleteClientContract = async (id: string) => {
+    if (!selectedClient) return;
+    if (window.confirm('Haqiqatdan ham ushbu mijoz shartnomasini o\'chirmoqchimisiz?')) {
+      try {
+        const res = await api.crm.deleteClientContract(id);
+        if (res.success) {
+          showNotification('Mijoz shartnomasi ochirildi');
+          // Reload selected client
+          const detailRes = await api.admin.getClientById(selectedClient.id);
+          if (detailRes.success) {
+            setSelectedClient(detailRes.data);
+          }
+        }
+      } catch (err: any) {
+        showNotification(err.message || 'O\'chirishda xatolik yuz berdi', 'danger');
+      }
+    }
+  };
+
+  const handleGenerateAiMessage = async () => {
+    if (!selectedClient) return;
+    setAiGenerating(true);
+    try {
+      const res = await api.crm.generateAiMessage({
+        clientId: selectedClient.id,
+        templateType: aiTemplate,
+        customNotes: aiCustomNotes,
+      });
+      if (res.success) {
+        setAiText(res.text);
+        showNotification('AI matni muvaffaqiyatli shakllantirildi!');
+      }
+    } catch (err: any) {
+      showNotification(err.message || 'AI xabarini yaratishda xatolik yuz berdi', 'danger');
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleSendSocialMessage = async () => {
+    if (!selectedClient || !aiText) return;
+    try {
+      const res = await api.crm.sendSocialMessage({
+        clientId: selectedClient.id,
+        channel: aiChannel,
+        templateType: aiTemplate,
+        messageText: aiText,
+      });
+      if (res.success) {
+        showNotification(`Xabar ${aiChannel} orqali yuborildi (Simulyatsiya)!`);
+        // Reload selected client
+        const detailRes = await api.admin.getClientById(selectedClient.id);
+        if (detailRes.success) {
+          setSelectedClient(detailRes.data);
+        }
+        setAiText('');
+        setAiCustomNotes('');
+      }
+    } catch (err: any) {
+      showNotification(err.message || 'Xabarni yuborishda xatolik yuz berdi', 'danger');
+    }
+  };
+
+  // Client CRUD Action Handlers
+  const openCreateClient = () => {
+    setEditingClient(null);
+    setClFullName('');
+    setClEmail('');
+    setClPhone('');
+    setClPassword('');
+    setClBirth('');
+    setClGender('male');
+    setClGoal('');
+    setClHeight('');
+    setClWeight('');
+    setClEmergency('');
+    setClMedical('');
+    setClientModalOpen(true);
+  };
+
+  const openEditClient = (usr: any) => {
+    setEditingClient(usr);
+    setClFullName(usr.fullName);
+    setClEmail(usr.email);
+    setClPhone(usr.phone);
+    setClPassword('');
+    setClBirth(usr.dateOfBirth || '');
+    setClGender(usr.gender || 'male');
+    setClGoal(usr.client?.goal || '');
+    setClHeight(String(usr.client?.height || ''));
+    setClWeight(String(usr.client?.weight || ''));
+    setClEmergency(usr.client?.emergencyContact || '');
+    setClMedical(usr.client?.medicalConditions || '');
+    setClientModalOpen(true);
+  };
+
+  const handleSaveClient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      if (editingClient) {
+        // Edit flow
+        // 1. Update user info
+        const userRes = await api.admin.updateUser(editingClient.id, {
+          fullName: clFullName,
+          email: clEmail,
+          phone: clPhone,
+          role: 'client',
+          isActive: editingClient.isActive,
+          dateOfBirth: clBirth,
+          gender: clGender,
+        });
+
+        // 2. Update client details
+        if (userRes.success && editingClient.client?.id) {
+          await api.admin.updateClient(editingClient.client.id, {
+            height: clHeight ? Number(clHeight) : null,
+            weight: clWeight ? Number(clWeight) : null,
+            goal: clGoal,
+            medicalConditions: clMedical,
+            emergencyContact: clEmergency,
+          });
+        }
+        showNotification('Mijoz ma\'lumotlari muvaffaqiyatli yangilandi!');
+      } else {
+        // Create flow
+        // 1. Create user with client role
+        const createRes = await api.admin.createUser({
+          fullName: clFullName,
+          email: clEmail,
+          phone: clPhone,
+          password: clPassword,
+          role: 'client',
+          dateOfBirth: clBirth,
+          gender: clGender,
+        });
+
+        if (createRes.success) {
+          // Reload users to find the new user's client profile ID
+          const usersRes = await api.admin.getUsers();
+          if (usersRes.success) {
+            setUsers(usersRes.data);
+            const newUser = usersRes.data.find((u: any) => u.email === clEmail);
+            if (newUser && newUser.client?.id) {
+              await api.admin.updateClient(newUser.client.id, {
+                height: clHeight ? Number(clHeight) : null,
+                weight: clWeight ? Number(clWeight) : null,
+                goal: clGoal,
+                medicalConditions: clMedical,
+                emergencyContact: clEmergency,
+              });
+            }
+          }
+        }
+        showNotification('Yangi mijoz muvaffaqiyatli qo\'shildi!');
+      }
+      loadUsers();
+      loadStats();
+      setClientModalOpen(false);
+    } catch (err: any) {
+      showNotification(err.message || 'Mijozni saqlashda xatolik', 'danger');
     }
   };
 
@@ -1433,14 +1833,19 @@ export default function AdminDashboard({
           <div className="glass-card animate-fade-in">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
               <h3>👥 {t('clients', language)}</h3>
-              <input 
-                type="text" 
-                className="glow-input" 
-                style={{ maxWidth: '300px' }} 
-                placeholder="Mijoz ismi yoki tel raqami..." 
-                value={clientSearch}
-                onChange={(e) => setClientSearch(e.target.value)}
-              />
+              <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                <input 
+                  type="text" 
+                  className="glow-input" 
+                  style={{ maxWidth: '300px' }} 
+                  placeholder="Mijoz ismi yoki tel raqami..." 
+                  value={clientSearch}
+                  onChange={(e) => setClientSearch(e.target.value)}
+                />
+                <button className="btn-primary" onClick={openCreateClient}>
+                  ➕ Yangi Mijoz
+                </button>
+              </div>
             </div>
 
             <div className="table-wrapper">
@@ -1474,13 +1879,29 @@ export default function AdminDashboard({
                           {u.client?.goal || '—'}
                         </td>
                         <td style={{ textAlign: 'right' }}>
-                          <button 
-                            className="btn-primary" 
-                            style={{ padding: '6px 12px', fontSize: '12px' }}
-                            onClick={() => handleSelectClient(u.client.id)}
-                          >
-                            🔍 {t('details', language)}
-                          </button>
+                          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                            <button 
+                              className="btn-primary" 
+                              style={{ padding: '6px 12px', fontSize: '12px' }}
+                              onClick={() => handleSelectClient(u.client.id)}
+                            >
+                              🔍 {t('details', language)}
+                            </button>
+                            <button 
+                              className="btn-secondary" 
+                              style={{ padding: '6px 12px', fontSize: '12px' }}
+                              onClick={() => openEditClient(u)}
+                            >
+                              ✏️ {t('edit', language)}
+                            </button>
+                            <button 
+                              className="btn-danger" 
+                              style={{ padding: '6px 12px', fontSize: '12px' }}
+                              onClick={() => handleDeleteUser(u.id)}
+                            >
+                              🗑️ {t('delete', language)}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -1495,212 +1916,616 @@ export default function AdminDashboard({
                 </tbody>
               </table>
             </div>
+
+            {/* Client Create/Edit Modal */}
+            {clientModalOpen && (
+              <div className="modal-overlay">
+                <div className="glass-card modal-content" style={{ maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto' }}>
+                  <div className="modal-header">
+                    <h3>👥 {editingClient ? 'Mijozni tahrirlash' : 'Yangi mijoz qo\'shish'}</h3>
+                    <button type="button" className="close-btn" onClick={() => setClientModalOpen(false)}>×</button>
+                  </div>
+                  <form onSubmit={handleSaveClient} style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div>
+                        <label className="glow-label">{t('fullName', language)}</label>
+                        <input type="text" required className="glow-input" value={clFullName} onChange={(e) => setClFullName(e.target.value)} placeholder="Ali Valiyev" />
+                      </div>
+                      <div>
+                        <label className="glow-label">{t('phone', language)}</label>
+                        <input type="text" required className="glow-input" value={clPhone} onChange={(e) => setClPhone(e.target.value)} placeholder="+998901234567" />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div>
+                        <label className="glow-label">{t('email', language)}</label>
+                        <input type="email" required className="glow-input" value={clEmail} onChange={(e) => setClEmail(e.target.value)} placeholder="client@gym.uz" />
+                      </div>
+                      {!editingClient && (
+                        <div>
+                          <label className="glow-label">{t('password', language)}</label>
+                          <input type="password" required className="glow-input" value={clPassword} onChange={(e) => setClPassword(e.target.value)} placeholder="******" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div>
+                        <label className="glow-label">{t('dob', language)}</label>
+                        <input type="date" className="glow-input" value={clBirth} onChange={(e) => setClBirth(e.target.value)} />
+                      </div>
+                      <div>
+                        <label className="glow-label">{t('gender', language)}</label>
+                        <select className="glow-input" value={clGender} onChange={(e) => setClGender(e.target.value)}>
+                          <option value="male">{t('male', language)}</option>
+                          <option value="female">{t('female', language)}</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <h4 style={{ borderBottom: '1px solid var(--border-glass)', paddingBottom: '6px', color: 'var(--accent-neon)', marginTop: '10px' }}>🏃 Fitnes Parametrlari</h4>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div>
+                        <label className="glow-label">{t('height', language)} (sm)</label>
+                        <input type="number" className="glow-input" value={clHeight} onChange={(e) => setClHeight(e.target.value)} placeholder="180" />
+                      </div>
+                      <div>
+                        <label className="glow-label">{t('weight', language)} (kg)</label>
+                        <input type="number" className="glow-input" value={clWeight} onChange={(e) => setClWeight(e.target.value)} placeholder="75" />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="glow-label">{t('fitnessGoal', language)}</label>
+                      <input type="text" className="glow-input" value={clGoal} onChange={(e) => setClGoal(e.target.value)} placeholder="Vazn yo'qotish, mushak massasini oshirish..." />
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div>
+                        <label className="glow-label">{t('emergencyContact', language)}</label>
+                        <input type="text" className="glow-input" value={clEmergency} onChange={(e) => setClEmergency(e.target.value)} placeholder="Otasi: +998907654321" />
+                      </div>
+                      <div>
+                        <label className="glow-label">{t('medicalConditions', language)}</label>
+                        <input type="text" className="glow-input" value={clMedical} onChange={(e) => setClMedical(e.target.value)} placeholder="Allergiya, jarohatlar..." />
+                      </div>
+                    </div>
+
+                    <div className="modal-actions" style={{ marginTop: '15px' }}>
+                      <button type="button" className="btn-secondary" onClick={() => setClientModalOpen(false)}>
+                        {t('cancelBtn', language)}
+                      </button>
+                      <button type="submit" className="btn-primary">
+                        {t('save', language)}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
           </div>
         )}
+
 
         {/* 3.6. Client Profile Detail Tab (Admins inspect all logs) */}
         {activeTab === 'client-detail' && selectedClient && (
           <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
             {/* Top Back Action */}
-            <button className="btn-secondary" style={{ width: 'fit-content' }} onClick={() => setActiveTab('clients')}>
-              ← {t('clients', language)}
-            </button>
-
-            {/* Profile Overview Card */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '24px' }}>
-              <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-                <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'var(--primary-glow)', fontSize: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '16px', color: '#000' }}>👤</div>
-                <h3 style={{ fontSize: '20px' }}>{selectedClient.user?.fullName}</h3>
-                <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '20px' }}>{selectedClient.user?.email}</p>
-                
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', borderTop: '1px solid var(--border-glass)', paddingTop: '20px', fontSize: '13px', textAlign: 'left' }}>
-                  <div><strong>{t('phone', language)}:</strong> {selectedClient.user?.phone}</div>
-                  <div><strong>{t('dob', language)}:</strong> {selectedClient.user?.dateOfBirth || t('unassigned', language)}</div>
-                  <div><strong>{t('gender', language)}:</strong> {selectedClient.user?.gender === 'male' ? t('male', language) : t('female', language)}</div>
-                  <div><strong>{t('emergencyContact', language)}:</strong> {selectedClient.emergencyContact || '—'}</div>
-                </div>
-              </div>
-
-              {/* Health Metrics & Target Goals */}
-              <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                <h3>{t('healthMetrics', language)}</h3>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-                  <div style={{ background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
-                    <div style={{ color: 'var(--text-muted)', fontSize: '12px', marginBottom: '6px' }}>{t('height', language)}</div>
-                    <div style={{ fontSize: '20px', fontWeight: 'bold' }}>{selectedClient.height || '—'}</div>
-                  </div>
-                  <div style={{ background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
-                    <div style={{ color: 'var(--text-muted)', fontSize: '12px', marginBottom: '6px' }}>{t('weight', language)}</div>
-                    <div style={{ fontSize: '20px', fontWeight: 'bold' }}>{selectedClient.weight || '—'}</div>
-                  </div>
-                  <div style={{ background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
-                    <div style={{ color: 'var(--text-muted)', fontSize: '12px', marginBottom: '6px' }}>{t('bmi', language)}</div>
-                    <div style={{ fontSize: '20px', fontWeight: 'bold', color: 'var(--accent-neon)' }}>{selectedClient.bmi || '—'}</div>
-                  </div>
-                </div>
-
-                <div style={{ marginTop: '10px' }}>
-                  <strong>{t('fitnessGoal', language)}:</strong>
-                  <p style={{ marginTop: '6px', color: 'var(--text-muted)', fontSize: '14px', background: 'rgba(255,255,255,0.01)', padding: '12px', borderRadius: 'var(--radius-md)', borderLeft: '3px solid var(--accent-neon)' }}>
-                    {selectedClient.goal || '—'}
-                  </p>
-                </div>
-
-                <div>
-                  <strong>{t('medicalConditions', language)}:</strong>
-                  <p style={{ marginTop: '6px', color: 'var(--text-muted)', fontSize: '14px' }}>
-                    {selectedClient.medicalConditions || '—'}
-                  </p>
-                </div>
-              </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <button className="btn-secondary" style={{ width: 'fit-content' }} onClick={() => {
+                setActiveTab('clients');
+                setClientDetailSubTab('info');
+              }}>
+                ← {t('clients', language)}
+              </button>
+              <h3 style={{ fontSize: '22px', margin: 0 }}>{selectedClient.user?.fullName}</h3>
             </div>
 
-            {/* Active Memberships */}
-            <div className="glass-card">
-              <h3>💳 {t('memberships', language)}</h3>
-              <div className="table-wrapper">
-                <table className="custom-table">
-                  <thead>
-                    <tr>
-                      <th>{t('memberships', language)}</th>
-                      <th>{t('date', language)}</th>
-                      <th>{t('amount', language)}</th>
-                      <th>{t('status', language)}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedClient.memberships?.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                          {t('noActiveMembership', language)}
-                        </td>
-                      </tr>
-                    ) : (
-                      selectedClient.memberships?.map((cm: any) => (
-                        <tr key={cm.id}>
-                          <td style={{ fontWeight: '600' }}>{cm.membership?.name}</td>
-                          <td>{new Date(cm.startDate).toLocaleDateString()} - {new Date(cm.endDate).toLocaleDateString()}</td>
-                          <td>{cm.pricePaid?.toLocaleString()} UZS</td>
-                          <td>
-                            <span className={`badge ${cm.status === 'active' ? 'badge-success' : 'badge-danger'}`}>
-                              {cm.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+            {/* Sub-tab Bar inside Client Details */}
+            <div style={{ display: 'flex', gap: '16px', borderBottom: '1px solid var(--border-glass)', paddingBottom: '10px' }}>
+              <button 
+                onClick={() => setClientDetailSubTab('info')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: clientDetailSubTab === 'info' ? 'var(--accent-neon)' : 'var(--text-muted)',
+                  borderBottom: clientDetailSubTab === 'info' ? '2px solid var(--accent-neon)' : 'none',
+                  padding: '8px 16px',
+                  cursor: 'pointer',
+                  fontWeight: 'bold',
+                  fontSize: '14px',
+                  transition: 'all 0.2s'
+                }}
+              >
+                💪 {t('healthMetrics', language)} & {t('workoutHistory', language)}
+              </button>
+              <button 
+                onClick={() => {
+                  setClientDetailSubTab('contracts');
+                  // Reset form fields
+                  setCcTitle('');
+                  setCcNumber(`MC-${Math.floor(100000 + Math.random() * 900000)}`);
+                  setCcAmount('500000');
+                  setCcStart(new Date().toISOString().substring(0, 10));
+                  setCcEnd(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().substring(0, 10));
+                  setCcStatus('active');
+                  setCcDetails('');
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: clientDetailSubTab === 'contracts' ? 'var(--accent-neon)' : 'var(--text-muted)',
+                  borderBottom: clientDetailSubTab === 'contracts' ? '2px solid var(--accent-neon)' : 'none',
+                  padding: '8px 16px',
+                  cursor: 'pointer',
+                  fontWeight: 'bold',
+                  fontSize: '14px',
+                  transition: 'all 0.2s'
+                }}
+              >
+                📄 {t('clientContracts', language)}
+              </button>
+              <button 
+                onClick={() => {
+                  setClientDetailSubTab('crm');
+                  setAiTemplate('payment_delay');
+                  setAiChannel('Telegram');
+                  setAiText('');
+                  setAiCustomNotes('');
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: clientDetailSubTab === 'crm' ? 'var(--accent-neon)' : 'var(--text-muted)',
+                  borderBottom: clientDetailSubTab === 'crm' ? '2px solid var(--accent-neon)' : 'none',
+                  padding: '8px 16px',
+                  cursor: 'pointer',
+                  fontWeight: 'bold',
+                  fontSize: '14px',
+                  transition: 'all 0.2s'
+                }}
+              >
+                💬 {t('aiMessages', language)}
+              </button>
             </div>
 
-            {/* Workouts History */}
-            <div className="glass-card">
-              <h3>📅 {t('workoutHistory', language)}</h3>
-              <div className="table-wrapper">
-                <table className="custom-table">
-                  <thead>
-                    <tr>
-                      <th>{t('date', language)}</th>
-                      <th>{t('workoutType', language)}</th>
-                      <th>{t('duration', language)}</th>
-                      <th>{t('trainer', language)}</th>
-                      <th>{t('notes', language)}</th>
-                      <th>{t('status', language)}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedClient.workouts?.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                          {t('noWorkoutsYet', language)}
-                        </td>
-                      </tr>
-                    ) : (
-                      selectedClient.workouts?.map((w: any) => (
-                        <tr key={w.id}>
-                          <td>{new Date(w.scheduledDate).toLocaleString()}</td>
-                          <td style={{ fontWeight: '600' }}>{w.workoutType}</td>
-                          <td>{w.durationMinutes} min</td>
-                          <td>{w.trainer?.user?.fullName || '—'}</td>
-                          <td>{w.notes || '—'}</td>
-                          <td>
-                            <span className={`badge ${w.status === 'completed' ? 'badge-success' : w.status === 'scheduled' ? 'badge-info' : 'badge-danger'}`}>
-                              {w.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            {/* Sub-tab 1: Fitness & Health Information */}
+            {clientDetailSubTab === 'info' && (
+              <>
+                {/* Profile Overview Card */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '24px' }}>
+                  <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+                    <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'var(--primary-glow)', fontSize: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '16px', color: '#000' }}>👤</div>
+                    <h3 style={{ fontSize: '20px' }}>{selectedClient.user?.fullName}</h3>
+                    <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '20px' }}>{selectedClient.user?.email}</p>
+                    
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', borderTop: '1px solid var(--border-glass)', paddingTop: '20px', fontSize: '13px', textAlign: 'left' }}>
+                      <div><strong>{t('phone', language)}:</strong> {selectedClient.user?.phone}</div>
+                      <div><strong>{t('dob', language)}:</strong> {selectedClient.user?.dateOfBirth || t('unassigned', language)}</div>
+                      <div><strong>{t('gender', language)}:</strong> {selectedClient.user?.gender === 'male' ? t('male', language) : t('female', language)}</div>
+                      <div><strong>{t('emergencyContact', language)}:</strong> {selectedClient.emergencyContact || '—'}</div>
+                    </div>
+                  </div>
 
-            {/* Physical Activity Logs */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-              {/* Daily Food Log */}
-              <div className="glass-card">
-                <h3>🍎 {t('nutrition', language)}</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '300px', overflowY: 'auto' }}>
-                  {selectedClient.foodLogs?.length === 0 ? (
-                    <p style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Ovqatlanish kundaligi bo'sh</p>
-                  ) : (
-                    selectedClient.foodLogs?.map((fl: any) => {
-                      let items = [];
-                      try {
-                        items = JSON.parse(fl.foodItems);
-                      } catch (e) {
-                        items = fl.foodItems || [];
-                      }
-                      return (
-                        <div key={fl.id} style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border-glass)', padding: '12px', borderRadius: 'var(--radius-md)' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '8px', color: 'var(--text-muted)' }}>
-                            <span>{new Date(fl.trackingDate).toLocaleDateString()} ({t(fl.mealType, language)})</span>
-                            <span style={{ color: 'var(--accent-pink)', fontWeight: 'bold' }}>{fl.totalCalories} kkal</span>
-                          </div>
-                          <div style={{ fontSize: '13px' }}>
-                            {items.map((it: any, idx: number) => (
-                              <span key={idx} style={{ marginRight: '8px' }}>• {it.name} ({it.qty})</span>
-                            ))}
-                          </div>
-                          <div style={{ display: 'flex', gap: '10px', fontSize: '11px', marginTop: '6px', color: 'var(--text-muted)' }}>
-                            <span>P: {fl.protein}g</span>
-                            <span>C: {fl.carbs}g</span>
-                            <span>F: {fl.fat}g</span>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-
-              {/* Physical Activity Tracker */}
-              <div className="glass-card">
-                <h3>🏃 {t('analytics', language)}</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '300px', overflowY: 'auto' }}>
-                  {selectedClient.activityLogs?.length === 0 ? (
-                    <p style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Jismoniy faollik kundaligi bo'sh</p>
-                  ) : (
-                    selectedClient.activityLogs?.map((al: any) => (
-                      <div key={al.id} style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border-glass)', padding: '12px', borderRadius: 'var(--radius-md)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '8px', color: 'var(--text-muted)' }}>
-                          <span>{new Date(al.activityDate).toLocaleDateString()}</span>
-                        </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px' }}>
-                          <div>👟 Steps: <b>{al.steps?.toLocaleString() || '—'}</b></div>
-                          <div>🔥 Calories: <b>{al.caloriesBurned?.toLocaleString() || '—'}</b></div>
-                          <div>⏱️ Active: <b>{al.activeMinutes ? `${al.activeMinutes} min` : '—'}</b></div>
-                          <div>😴 Sleep: <b>{al.sleepHours ? `${al.sleepHours} hrs` : '—'}</b></div>
-                        </div>
-                        {al.notes && <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px', fontStyle: 'italic' }}>"{al.notes}"</div>}
+                  {/* Health Metrics & Target Goals */}
+                  <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                    <h3>{t('healthMetrics', language)}</h3>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+                      <div style={{ background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                        <div style={{ color: 'var(--text-muted)', fontSize: '12px', marginBottom: '6px' }}>{t('height', language)}</div>
+                        <div style={{ fontSize: '20px', fontWeight: 'bold' }}>{selectedClient.height || '—'}</div>
                       </div>
-                    ))
-                  )}
+                      <div style={{ background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                        <div style={{ color: 'var(--text-muted)', fontSize: '12px', marginBottom: '6px' }}>{t('weight', language)}</div>
+                        <div style={{ fontSize: '20px', fontWeight: 'bold' }}>{selectedClient.weight || '—'}</div>
+                      </div>
+                      <div style={{ background: 'rgba(255,255,255,0.02)', padding: '16px', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                        <div style={{ color: 'var(--text-muted)', fontSize: '12px', marginBottom: '6px' }}>{t('bmi', language)}</div>
+                        <div style={{ fontSize: '20px', fontWeight: 'bold', color: 'var(--accent-neon)' }}>{selectedClient.bmi || '—'}</div>
+                      </div>
+                    </div>
+
+                    <div style={{ marginTop: '10px' }}>
+                      <strong>{t('fitnessGoal', language)}:</strong>
+                      <p style={{ marginTop: '6px', color: 'var(--text-muted)', fontSize: '14px', background: 'rgba(255,255,255,0.01)', padding: '12px', borderRadius: 'var(--radius-md)', borderLeft: '3px solid var(--accent-neon)' }}>
+                        {selectedClient.goal || '—'}
+                      </p>
+                    </div>
+
+                    <div>
+                      <strong>{t('medicalConditions', language)}:</strong>
+                      <p style={{ marginTop: '6px', color: 'var(--text-muted)', fontSize: '14px' }}>
+                        {selectedClient.medicalConditions || '—'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Active Memberships */}
+                <div className="glass-card">
+                  <h3>💳 {t('memberships', language)}</h3>
+                  <div className="table-wrapper">
+                    <table className="custom-table">
+                      <thead>
+                        <tr>
+                          <th>{t('memberships', language)}</th>
+                          <th>{t('date', language)}</th>
+                          <th>{t('amount', language)}</th>
+                          <th>{t('status', language)}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedClient.memberships?.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                              {t('noActiveMembership', language)}
+                            </td>
+                          </tr>
+                        ) : (
+                          selectedClient.memberships?.map((cm: any) => (
+                            <tr key={cm.id}>
+                              <td style={{ fontWeight: '600' }}>{cm.membership?.name}</td>
+                              <td>{new Date(cm.startDate).toLocaleDateString()} - {new Date(cm.endDate).toLocaleDateString()}</td>
+                              <td>{cm.pricePaid?.toLocaleString()} UZS</td>
+                              <td>
+                                <span className={`badge ${cm.status === 'active' ? 'badge-success' : 'badge-danger'}`}>
+                                  {cm.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Workouts History */}
+                <div className="glass-card">
+                  <h3>📅 {t('workoutHistory', language)}</h3>
+                  <div className="table-wrapper">
+                    <table className="custom-table">
+                      <thead>
+                        <tr>
+                          <th>{t('date', language)}</th>
+                          <th>{t('workoutType', language)}</th>
+                          <th>{t('duration', language)}</th>
+                          <th>{t('trainer', language)}</th>
+                          <th>{t('notes', language)}</th>
+                          <th>{t('status', language)}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedClient.workouts?.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                              {t('noWorkoutsYet', language)}
+                            </td>
+                          </tr>
+                        ) : (
+                          selectedClient.workouts?.map((w: any) => (
+                            <tr key={w.id}>
+                              <td>{new Date(w.scheduledDate).toLocaleString()}</td>
+                              <td style={{ fontWeight: '600' }}>{w.workoutType}</td>
+                              <td>{w.durationMinutes} min</td>
+                              <td>{w.trainer?.user?.fullName || '—'}</td>
+                              <td>{w.notes || '—'}</td>
+                              <td>
+                                <span className={`badge ${w.status === 'completed' ? 'badge-success' : w.status === 'scheduled' ? 'badge-info' : 'badge-danger'}`}>
+                                  {w.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Physical Activity Logs */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+                  {/* Daily Food Log */}
+                  <div className="glass-card">
+                    <h3>🍎 {t('nutrition', language)}</h3>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '300px', overflowY: 'auto' }}>
+                      {selectedClient.foodLogs?.length === 0 ? (
+                        <p style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Ovqatlanish kundaligi bo'sh</p>
+                      ) : (
+                        selectedClient.foodLogs?.map((fl: any) => {
+                          let items = [];
+                          try {
+                            items = JSON.parse(fl.foodItems);
+                          } catch (e) {
+                            items = fl.foodItems || [];
+                          }
+                          return (
+                            <div key={fl.id} style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border-glass)', padding: '12px', borderRadius: 'var(--radius-md)' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '8px', color: 'var(--text-muted)' }}>
+                                <span>{new Date(fl.trackingDate).toLocaleDateString()} ({t(fl.mealType, language)})</span>
+                                <span style={{ color: 'var(--accent-pink)', fontWeight: 'bold' }}>{fl.totalCalories} kkal</span>
+                              </div>
+                              <div style={{ fontSize: '13px' }}>
+                                {items.map((it: any, idx: number) => (
+                                  <span key={idx} style={{ marginRight: '8px' }}>• {it.name} ({it.qty})</span>
+                                ))}
+                              </div>
+                              <div style={{ display: 'flex', gap: '10px', fontSize: '11px', marginTop: '6px', color: 'var(--text-muted)' }}>
+                                <span>P: {fl.protein}g</span>
+                                <span>C: {fl.carbs}g</span>
+                                <span>F: {fl.fat}g</span>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Physical Activity Tracker */}
+                  <div className="glass-card">
+                    <h3>🏃 {t('analytics', language)}</h3>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '300px', overflowY: 'auto' }}>
+                      {selectedClient.activityLogs?.length === 0 ? (
+                        <p style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Jismoniy faollik kundaligi bo'sh</p>
+                      ) : (
+                        selectedClient.activityLogs?.map((al: any) => (
+                          <div key={al.id} style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border-glass)', padding: '12px', borderRadius: 'var(--radius-md)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '8px', color: 'var(--text-muted)' }}>
+                              <span>{new Date(al.activityDate).toLocaleDateString()}</span>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px' }}>
+                              <div>👟 Steps: <b>{al.steps?.toLocaleString() || '—'}</b></div>
+                              <div>🔥 Calories: <b>{al.caloriesBurned?.toLocaleString() || '—'}</b></div>
+                              <div>⏱️ Active: <b>{al.activeMinutes ? `${al.activeMinutes} min` : '—'}</b></div>
+                              <div>😴 Sleep: <b>{al.sleepHours ? `${al.sleepHours} hrs` : '—'}</b></div>
+                            </div>
+                            {al.notes && <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px', fontStyle: 'italic' }}>"{al.notes}"</div>}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Sub-tab 2: Client Contracts */}
+            {clientDetailSubTab === 'contracts' && (
+              <div className="glass-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                  <h3>📄 {t('clientContracts', language)}</h3>
+                  <button className="btn-primary" onClick={() => setClientContractModalOpen(true)}>
+                    ➕ {t('addClientContract', language)}
+                  </button>
+                </div>
+
+                <div className="table-wrapper">
+                  <table className="custom-table">
+                    <thead>
+                      <tr>
+                        <th>{t('contractNumber', language)}</th>
+                        <th>{t('title', language)}</th>
+                        <th>{t('amount', language)}</th>
+                        <th>{t('date', language)}</th>
+                        <th>{t('status', language)}</th>
+                        <th>{t('description', language)}</th>
+                        <th style={{ textAlign: 'right' }}>{t('actions', language)}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {!selectedClient.contracts || selectedClient.contracts.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                            Ushbu mijoz bilan hali shartnomalar imzolanmagan
+                          </td>
+                        </tr>
+                      ) : (
+                        selectedClient.contracts.map((c: any) => (
+                          <tr key={c.id}>
+                            <td style={{ fontWeight: 'bold' }}>{c.contractNumber}</td>
+                            <td>{c.title}</td>
+                            <td style={{ color: 'var(--accent-neon)' }}>{c.amount?.toLocaleString()} UZS</td>
+                            <td>{new Date(c.startDate).toLocaleDateString()} - {new Date(c.endDate).toLocaleDateString()}</td>
+                            <td>
+                              <span className={`badge ${
+                                c.status === 'active' ? 'badge-success' : c.status === 'terminated' ? 'badge-danger' : 'badge-info'
+                              }`}>
+                                {c.status}
+                              </span>
+                            </td>
+                            <td style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {c.details || '—'}
+                            </td>
+                            <td style={{ textAlign: 'right' }}>
+                              <button className="btn-danger" style={{ padding: '6px 12px', fontSize: '12px' }} onClick={() => handleDeleteClientContract(c.id)}>
+                                🗑️ {t('delete', language)}
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Localized Modal for Adding Client Contract */}
+                {clientContractModalOpen && (
+                  <div className="modal-overlay">
+                    <div className="glass-card modal-content" style={{ maxWidth: '500px' }}>
+                      <div className="modal-header">
+                        <h3>📄 {t('addClientContract', language)}</h3>
+                        <button type="button" className="close-btn" onClick={() => setClientContractModalOpen(false)}>×</button>
+                      </div>
+                      <form onSubmit={handleSaveClientContract} style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
+                        <div>
+                          <label className="glow-label">{t('title', language)}</label>
+                          <input type="text" required className="glow-input" value={ccTitle} onChange={(e) => setCcTitle(e.target.value)} placeholder="Yillik a'zolik shartnomasi" />
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                          <div>
+                            <label className="glow-label">{t('contractNumber', language)}</label>
+                            <input type="text" required className="glow-input" value={ccNumber} onChange={(e) => setCcNumber(e.target.value)} />
+                          </div>
+                          <div>
+                            <label className="glow-label">{t('amount', language)}</label>
+                            <input type="number" required className="glow-input" value={ccAmount} onChange={(e) => setCcAmount(e.target.value)} />
+                          </div>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                          <div>
+                            <label className="glow-label">Boshlanish sanasi</label>
+                            <input type="date" required className="glow-input" value={ccStart} onChange={(e) => setCcStart(e.target.value)} />
+                          </div>
+                          <div>
+                            <label className="glow-label">Tugash sanasi</label>
+                            <input type="date" required className="glow-input" value={ccEnd} onChange={(e) => setCcEnd(e.target.value)} />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="glow-label">{t('status', language)}</label>
+                          <select className="glow-input" value={ccStatus} onChange={(e) => setCcStatus(e.target.value)}>
+                            <option value="active">Active</option>
+                            <option value="terminated">Terminated</option>
+                            <option value="completed">Completed</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="glow-label">{t('description', language)}</label>
+                          <textarea className="glow-input" rows={3} value={ccDetails} onChange={(e) => setCcDetails(e.target.value)} placeholder="Shartnoma shartlari..."></textarea>
+                        </div>
+                        <div className="modal-actions" style={{ marginTop: '10px' }}>
+                          <button type="button" className="btn-secondary" onClick={() => setClientContractModalOpen(false)}>
+                            {t('cancelBtn', language)}
+                          </button>
+                          <button type="submit" className="btn-primary">
+                            {t('save', language)}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Sub-tab 3: CRM & AI Auto Messages Integration */}
+            {clientDetailSubTab === 'crm' && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: '24px' }}>
+                {/* AI Generator Panel */}
+                <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                  <h3 style={{ borderBottom: '1px solid var(--border-glass)', paddingBottom: '10px' }}>🤖 {t('aiMessages', language)}</h3>
+                  
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    <div>
+                      <label className="glow-label">Alohida ijtimoiy tarmoq / kanal</label>
+                      <select className="glow-input" value={aiChannel} onChange={(e) => setAiChannel(e.target.value)}>
+                        <option value="Telegram">Telegram API</option>
+                        <option value="SMS">SMS Gateway</option>
+                        <option value="WhatsApp">WhatsApp Business</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="glow-label">{t('templateType', language)}</label>
+                      <select className="glow-input" value={aiTemplate} onChange={(e) => setAiTemplate(e.target.value)}>
+                        <option value="payment_delay">To'lov kechikishi (Payment Delay)</option>
+                        <option value="new_course">Yangi kurs ochilishi (New Course)</option>
+                        <option value="custom">Maxsus xabar (Custom Message)</option>
+                      </select>
+                    </div>
+
+                    {aiTemplate === 'custom' && (
+                      <div>
+                        <label className="glow-label">Maxsus eslatmalar / AI uchun izoh</label>
+                        <textarea 
+                          className="glow-input" 
+                          rows={2} 
+                          value={aiCustomNotes} 
+                          onChange={(e) => setAiCustomNotes(e.target.value)} 
+                          placeholder="Mijozga aytmoqchi bo'lgan maxsus taklifingiz..."
+                        ></textarea>
+                      </div>
+                    )}
+
+                    <button 
+                      className="btn-secondary" 
+                      style={{ width: '100%', borderColor: 'var(--accent-neon)', color: 'var(--accent-neon)' }} 
+                      onClick={handleGenerateAiMessage}
+                      disabled={aiGenerating}
+                    >
+                      {aiGenerating ? 'AI ishlamoqda...' : '✨ AI orqali xabar matnini tuzish'}
+                    </button>
+
+                    {aiText && (
+                      <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '10px' }}>
+                        <div>
+                          <label className="glow-label">Generatsiya qilingan xabar matni (tahrirlashingiz mumkin)</label>
+                          <textarea 
+                            className="glow-input" 
+                            rows={8} 
+                            value={aiText} 
+                            onChange={(e) => setAiText(e.target.value)}
+                            style={{ fontFamily: 'Inter', fontSize: '13px', lineHeight: '1.5' }}
+                          ></textarea>
+                        </div>
+
+                        <button className="btn-primary" style={{ width: '100%' }} onClick={handleSendSocialMessage}>
+                          🚀 {t('sendMockMessage', language)} ({aiChannel})
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Message Log history */}
+                <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                  <h3 style={{ borderBottom: '1px solid var(--border-glass)', paddingBottom: '10px' }}>📜 Xabarlar Tarixi</h3>
+                  <div style={{ overflowY: 'auto', maxHeight: '550px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {!selectedClient.messageLogs || selectedClient.messageLogs.length === 0 ? (
+                      <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px 0' }}>
+                        Ushbu mijozga hali avtomatik xabarlar yuborilmagan
+                      </div>
+                    ) : (
+                      selectedClient.messageLogs.map((log: any) => (
+                        <div 
+                          key={log.id} 
+                          style={{ 
+                            background: 'rgba(255,255,255,0.01)', 
+                            border: '1px solid var(--border-glass)', 
+                            padding: '16px', 
+                            borderRadius: 'var(--radius-md)', 
+                            display: 'flex', 
+                            flexDirection: 'column', 
+                            gap: '10px' 
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                              <span className="badge badge-info">{log.channel}</span>
+                              <span className="badge badge-warning" style={{ fontSize: '10px' }}>
+                                {log.templateType === 'payment_delay' ? 'To\'lov' : log.templateType === 'new_course' ? 'Kurs' : 'Maxsus'}
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '11px', color: 'var(--text-muted)' }}>
+                              <span>{new Date(log.createdAt).toLocaleString()}</span>
+                              <span className={`badge ${log.sentStatus === 'sent' ? 'badge-success' : 'badge-danger'}`}>
+                                {log.sentStatus === 'sent' ? 'Yuborildi' : 'Xato'}
+                              </span>
+                            </div>
+                          </div>
+                          <div style={{ fontSize: '13px', whiteSpace: 'pre-wrap', color: 'var(--text-muted)', lineHeight: '1.4' }}>
+                            {log.messageText}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -1762,193 +2587,453 @@ export default function AdminDashboard({
         {/* 5. Finance Section Tab */}
         {activeTab === 'finance' && (
           <div className="glass-card animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            {/* Sub navigation for Finance */}
+            {/* Top Sub-tabs for Finance */}
             <div style={{ display: 'flex', gap: '16px', borderBottom: '1px solid var(--border-glass)', paddingBottom: '16px' }}>
               <button 
                 type="button"
-                className={`btn-secondary ${financeSubTab === 'income' ? 'btn-primary' : ''}`}
-                onClick={() => setFinanceSubTab('income')}
-                style={{ padding: '8px 16px', fontSize: '14px' }}
+                className={`btn-secondary ${financeSubTab === 'transactions' ? 'btn-primary' : ''}`}
+                onClick={() => setFinanceSubTab('transactions')}
+                style={{ padding: '10px 20px', fontSize: '15px', display: 'flex', alignItems: 'center', gap: '8px' }}
               >
-                📥 {t('income', language)}
-              </button>
-              <button 
-                type="button"
-                className={`btn-secondary ${financeSubTab === 'expenses' ? 'btn-primary' : ''}`}
-                onClick={() => setFinanceSubTab('expenses')}
-                style={{ padding: '8px 16px', fontSize: '14px' }}
-              >
-                📤 {t('expenses', language)}
+                💼 Tranzaksiyalar (Kirim/Chiqim)
               </button>
               <button 
                 type="button"
                 className={`btn-secondary ${financeSubTab === 'reports' ? 'btn-primary' : ''}`}
-                onClick={() => setFinanceSubTab('reports')}
-                style={{ padding: '8px 16px', fontSize: '14px' }}
+                onClick={() => {
+                  setFinanceSubTab('reports');
+                  loadTrainerFinanceStats();
+                }}
+                style={{ padding: '10px 20px', fontSize: '15px', display: 'flex', alignItems: 'center', gap: '8px' }}
               >
-                📊 {t('reports', language)}
+                📊 Hisobotlar bo‘limi
               </button>
             </div>
 
-            {/* Sub-tab 1: Income (Payments History) */}
-            {financeSubTab === 'income' && (
-              <div className="animate-fade-in">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                  <h3>💵 {t('income', language)} ({t('paymentsHistory', language)})</h3>
-                  <div className="badge badge-success" style={{ fontSize: '14px', padding: '8px 16px' }}>
-                    {t('totalRevenue', language)}: {stats.totalRevenue ? stats.totalRevenue.toLocaleString() : 0} UZS
+            {/* Sub-tab 1: Transactions Section */}
+            {financeSubTab === 'transactions' && (
+              <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-glass)', paddingBottom: '12px' }}>
+                  <div style={{ display: 'flex', gap: '10px' }}>
+                    <button 
+                      type="button" 
+                      className={`btn-secondary ${transactionType === 'income' ? 'btn-primary' : ''}`}
+                      onClick={() => setTransactionType('income')}
+                      style={{ padding: '6px 14px', fontSize: '13px' }}
+                    >
+                      📥 Kirimlar
+                    </button>
+                    <button 
+                      type="button" 
+                      className={`btn-secondary ${transactionType === 'expenses' ? 'btn-primary' : ''}`}
+                      onClick={() => setTransactionType('expenses')}
+                      style={{ padding: '6px 14px', fontSize: '13px' }}
+                    >
+                      📤 Chiqimlar
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                    <button 
+                      className="btn-secondary" 
+                      onClick={() => handleExportPDF(transactionType)}
+                      style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    >
+                      📄 PDF yuklab olish
+                    </button>
+                    {transactionType === 'expenses' && (
+                      <button className="btn-primary" onClick={() => {
+                        setExAmount('');
+                        setExCategory('Rent');
+                        setExDescription('');
+                        setExDate(new Date().toISOString().substring(0, 10)); // YYYY-MM-DD
+                        setExpenseModalOpen(true);
+                      }}>
+                        ➕ Yangi chiqim
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                <div className="table-wrapper">
-                  <table className="custom-table">
-                    <thead>
-                      <tr>
-                        <th>{t('client', language)}</th>
-                        <th>{t('amount', language)}</th>
-                        <th>{t('paymentType', language)}</th>
-                        <th>{t('transactionId', language)}</th>
-                        <th>{t('description', language)}</th>
-                        <th>{t('date', language)}</th>
-                        <th>{t('status', language)}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {payments.length === 0 ? (
-                        <tr>
-                          <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                            Kirimlar topilmadi
-                          </td>
-                        </tr>
-                      ) : (
-                        payments.map(p => (
-                          <tr key={p.id}>
-                            <td style={{ fontWeight: '600' }}>{p.client?.user?.fullName || 'Noma\'lum'}</td>
-                            <td style={{ color: 'var(--accent-neon)', fontWeight: 'bold' }}>{p.amount.toLocaleString()} UZS</td>
-                            <td>{p.paymentType}</td>
-                            <td style={{ fontFamily: 'monospace' }}>{p.transactionId || '—'}</td>
-                            <td>{p.description || '—'}</td>
-                            <td>{new Date(p.paymentDate).toLocaleString()}</td>
-                            <td>
-                              <span className={`badge ${
-                                p.status === 'successful' ? 'badge-success' : p.status === 'pending' ? 'badge-warning' : 'badge-danger'
-                              }`}>
-                                {p.status === 'successful' ? t('successful', language) : p.status === 'pending' ? t('pending', language) : t('failed', language)}
-                              </span>
-                            </td>
+                {transactionType === 'income' ? (
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                      <h4>💵 Kirim tranzaksiyalari (To‘lovlar tarixi)</h4>
+                      <div className="badge badge-success" style={{ fontSize: '13px', padding: '6px 12px' }}>
+                        Jami kirim: {stats.totalRevenue ? stats.totalRevenue.toLocaleString() : 0} UZS
+                      </div>
+                    </div>
+
+                    <div className="table-wrapper">
+                      <table className="custom-table">
+                        <thead>
+                          <tr>
+                            <th>Mijoz</th>
+                            <th>Summa (UZS)</th>
+                            <th>To‘lov turi</th>
+                            <th>Tranzaksiya ID</th>
+                            <th>Izoh</th>
+                            <th>Sana</th>
+                            <th>Holati</th>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                        </thead>
+                        <tbody>
+                          {payments.length === 0 ? (
+                            <tr>
+                              <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                                Kirimlar topilmadi
+                              </td>
+                            </tr>
+                          ) : (
+                            payments.map(p => (
+                              <tr key={p.id}>
+                                <td style={{ fontWeight: '600' }}>{p.client?.user?.fullName || 'Noma\'lum'}</td>
+                                <td style={{ color: 'var(--accent-neon)', fontWeight: 'bold' }}>{p.amount.toLocaleString()} UZS</td>
+                                <td>{p.paymentType}</td>
+                                <td style={{ fontFamily: 'monospace' }}>{p.transactionId || '—'}</td>
+                                <td>{p.description || '—'}</td>
+                                <td>{new Date(p.paymentDate).toLocaleString()}</td>
+                                <td>
+                                  <span className={`badge ${
+                                    p.status === 'successful' ? 'badge-success' : p.status === 'pending' ? 'badge-warning' : 'badge-danger'
+                                  }`}>
+                                    {p.status === 'successful' ? t('successful', language) : p.status === 'pending' ? t('pending', language) : t('failed', language)}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                      <h4>💸 Chiqim tranzaksiyalari</h4>
+                      <div className="badge badge-danger" style={{ fontSize: '13px', padding: '6px 12px' }}>
+                        Jami chiqim: {expenses.reduce((acc, curr) => acc + curr.amount, 0).toLocaleString()} UZS
+                      </div>
+                    </div>
+
+                    <div className="table-wrapper">
+                      <table className="custom-table">
+                        <thead>
+                          <tr>
+                            <th>Kategoriya</th>
+                            <th>Summa (UZS)</th>
+                            <th>Tavsif</th>
+                            <th>Sana</th>
+                            <th style={{ textAlign: 'right' }}>Amallar</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {expenses.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                                Chiqimlar topilmadi
+                              </td>
+                            </tr>
+                          ) : (
+                            expenses.map(ex => (
+                              <tr key={ex.id}>
+                                <td style={{ fontWeight: '600' }}>{ex.category}</td>
+                                <td style={{ color: 'var(--accent-pink)', fontWeight: 'bold' }}>{ex.amount.toLocaleString()} UZS</td>
+                                <td>{ex.description || '—'}</td>
+                                <td>{new Date(ex.expenseDate).toLocaleDateString()}</td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <button 
+                                    className="btn-danger" 
+                                    style={{ padding: '6px 12px', fontSize: '12px' }}
+                                    onClick={() => handleDeleteExpense(ex.id)}
+                                  >
+                                    🗑️ {t('delete', language)}
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Sub-tab 2: Expenses */}
-            {financeSubTab === 'expenses' && (
-              <div className="animate-fade-in">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                  <h3>💸 {t('expenses', language)}</h3>
-                  <div style={{ display: 'flex', gap: '12px' }}>
-                    <div className="badge badge-danger" style={{ fontSize: '14px', padding: '8px 16px', display: 'flex', alignItems: 'center' }}>
-                      {t('expenses', language)}: {expenses.reduce((acc, curr) => acc + curr.amount, 0).toLocaleString()} UZS
-                    </div>
-                    <button className="btn-primary" onClick={() => {
-                      setExAmount('');
-                      setExCategory('Rent');
-                      setExDescription('');
-                      setExDate(new Date().toISOString().substring(0, 10)); // YYYY-MM-DD
-                      setExpenseModalOpen(true);
-                    }}>
-                      ➕ {t('addExpense', language)}
+            {/* Sub-tab 2: Reports Section */}
+            {financeSubTab === 'reports' && (
+              <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-glass)', paddingBottom: '12px' }}>
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                    <button 
+                      type="button" 
+                      className={`btn-secondary ${reportsTab === 'financialSummary' || reportsTab === 'expensesList' && false ? 'btn-primary' : reportsTab === 'financialSummary' ? 'btn-primary' : ''}`}
+                      onClick={() => setReportsTab('financialSummary')}
+                      style={{ padding: '6px 14px', fontSize: '13px' }}
+                    >
+                      📈 Umumiy Balans
+                    </button>
+                    <button 
+                      type="button" 
+                      className={`btn-secondary ${reportsTab === 'expensesList' ? 'btn-primary' : ''}`}
+                      onClick={() => setReportsTab('expensesList')}
+                      style={{ padding: '6px 14px', fontSize: '13px' }}
+                    >
+                      🧾 Xarajatlar Tahlili
+                    </button>
+                    <button 
+                      type="button" 
+                      className={`btn-secondary ${reportsTab === 'paymentTypes' ? 'btn-primary' : ''}`}
+                      onClick={() => setReportsTab('paymentTypes')}
+                      style={{ padding: '6px 14px', fontSize: '13px' }}
+                    >
+                      💳 Kirim Turlari Tahlili
+                    </button>
+                    <button 
+                      type="button" 
+                      className={`btn-secondary ${reportsTab === 'staffSalaries' ? 'btn-primary' : ''}`}
+                      onClick={() => setReportsTab('staffSalaries')}
+                      style={{ padding: '6px 14px', fontSize: '13px' }}
+                    >
+                      👥 Xodimlar Oyliklari va Ish Vaqti
+                    </button>
+                  </div>
+                  <div>
+                    <button 
+                      className="btn-secondary" 
+                      onClick={() => {
+                        let docType = 'financial_summary';
+                        if (reportsTab === 'expensesList') docType = 'category_summary';
+                        else if (reportsTab === 'paymentTypes') docType = 'payment_types_summary';
+                        else if (reportsTab === 'staffSalaries') docType = 'staff_salaries';
+                        handleExportPDF(docType);
+                      }}
+                      style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                    >
+                      📄 PDF yuklab olish
                     </button>
                   </div>
                 </div>
 
-                <div className="table-wrapper">
-                  <table className="custom-table">
-                    <thead>
-                      <tr>
-                        <th>{t('category', language)}</th>
-                        <th>{t('amount', language)}</th>
-                        <th>{t('description', language)}</th>
-                        <th>{t('expenseDate', language)}</th>
-                        <th style={{ textAlign: 'right' }}>{t('actions', language)}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {expenses.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                            Chiqimlar topilmadi
-                          </td>
-                        </tr>
-                      ) : (
-                        expenses.map(ex => (
-                          <tr key={ex.id}>
-                            <td style={{ fontWeight: '600' }}>{ex.category}</td>
-                            <td style={{ color: 'var(--accent-pink)', fontWeight: 'bold' }}>{ex.amount.toLocaleString()} UZS</td>
-                            <td>{ex.description || '—'}</td>
-                            <td>{new Date(ex.expenseDate).toLocaleDateString()}</td>
-                            <td style={{ textAlign: 'right' }}>
-                              <button 
-                                className="btn-danger" 
-                                style={{ padding: '6px 12px', fontSize: '12px' }}
-                                onClick={() => handleDeleteExpense(ex.id)}
-                              >
-                                🗑️ {t('delete', language)}
-                              </button>
+                {reportsTab === 'financialSummary' && (
+                  <div>
+                    <h4 style={{ marginBottom: '16px' }}>📈 Tizimning umumiy moliyaviy balansi (Jadval shaklida)</h4>
+                    <div className="table-wrapper">
+                      <table className="custom-table">
+                        <thead>
+                          <tr>
+                            <th>Ko‘rsatkich nomi</th>
+                            <th>Qiymat (UZS / Soni)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <td style={{ fontWeight: '600' }}>Jami Kirim (Abonementlar & To'lovlar)</td>
+                            <td style={{ color: 'var(--accent-neon)', fontWeight: 'bold' }}>
+                              {payments.reduce((acc, curr) => acc + curr.amount, 0).toLocaleString()} UZS
                             </td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* Sub-tab 3: Reports */}
-            {financeSubTab === 'reports' && (
-              <div className="animate-fade-in">
-                <h3 style={{ marginBottom: '20px' }}>📊 {t('generateReport', language)}</h3>
-                
-                <div className="glass-card" style={{ display: 'flex', gap: '20px', alignItems: 'flex-end', marginBottom: '30px', background: 'rgba(255,255,255,0.02)' }}>
-                  <div style={{ flexGrow: 1 }}>
-                    <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '8px', color: 'var(--text-muted)' }}>
-                      {t('reportType', language)}
-                    </label>
-                    <select
-                      className="glow-input"
-                      value={reportType}
-                      onChange={(e) => setReportType(e.target.value)}
-                    >
-                      <option value="clients">{t('reportClients', language)}</option>
-                      <option value="payments">{t('reportPayments', language)}</option>
-                      <option value="workouts">{t('reportWorkouts', language)}</option>
-                    </select>
-                  </div>
-                  <button className="btn-primary" onClick={handleGenerateReport}>
-                    ⚡ {t('generateReport', language)}
-                  </button>
-                </div>
-
-                {genReportData && (
-                  <div className="glass-card animate-fade-in">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid var(--border-glass)', paddingBottom: '16px' }}>
-                      <h4>{t('generateReport', language)} ({reportType})</h4>
-                      <button className="btn-secondary" onClick={() => {
-                        alert('Hisobot PDF/Excel formatida yuklab olindi (Simulyatsiya)');
-                      }}>
-                        📥 {t('downloadMock', language)}
-                      </button>
+                          <tr>
+                            <td style={{ fontWeight: '600' }}>Jami Chiqim (Xarajatlar & Oyliklar)</td>
+                            <td style={{ color: 'var(--accent-pink)', fontWeight: 'bold' }}>
+                              {expenses.reduce((acc, curr) => acc + curr.amount, 0).toLocaleString()} UZS
+                            </td>
+                          </tr>
+                          <tr style={{ background: 'rgba(255,255,255,0.03)', fontWeight: 'bold' }}>
+                            <td style={{ fontWeight: '600' }}>Sofi Foyda / Zarar</td>
+                            <td style={{ 
+                              color: (payments.reduce((acc, curr) => acc + curr.amount, 0) - expenses.reduce((acc, curr) => acc + curr.amount, 0)) >= 0 ? 'var(--accent-neon)' : 'var(--accent-pink)', 
+                              fontWeight: 'bold' 
+                            }}>
+                              {(payments.reduce((acc, curr) => acc + curr.amount, 0) - expenses.reduce((acc, curr) => acc + curr.amount, 0)).toLocaleString()} UZS
+                            </td>
+                          </tr>
+                          <tr>
+                            <td>Kirim tranzaksiyalari soni</td>
+                            <td>{payments.length} ta</td>
+                          </tr>
+                          <tr>
+                            <td>Chiqim tranzaksiyalari soni</td>
+                            <td>{expenses.length} ta</td>
+                          </tr>
+                        </tbody>
+                      </table>
                     </div>
-                    
-                    <div style={{ maxHeight: '350px', overflowY: 'auto', background: 'rgba(0,0,0,0.2)', padding: '16px', borderRadius: 'var(--radius-md)' }}>
-                      <pre style={{ color: 'var(--accent-neon)', fontFamily: 'monospace', fontSize: '12px' }}>
-                        {JSON.stringify(genReportData, null, 2)}
-                      </pre>
+                  </div>
+                )}
+
+                {reportsTab === 'expensesList' && (
+                  <div>
+                    <h4 style={{ marginBottom: '16px' }}>📊 Nimaga qancha sarflanganligi bo‘yicha hisobot (Xarajatlar tahlili)</h4>
+                    <div className="table-wrapper">
+                      <table className="custom-table">
+                        <thead>
+                          <tr>
+                            <th>Kategoriya</th>
+                            <th>Umumiy sarflangan summa (UZS)</th>
+                            <th>Ulush (%)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.entries(
+                            expenses.reduce((acc: any, curr: any) => {
+                              acc[curr.category] = (acc[curr.category] || 0) + curr.amount;
+                              return acc;
+                            }, {})
+                          ).length === 0 ? (
+                            <tr>
+                              <td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                                Ma'lumot topilmadi
+                              </td>
+                            </tr>
+                          ) : (
+                            Object.entries(
+                              expenses.reduce((acc: any, curr: any) => {
+                                acc[curr.category] = (acc[curr.category] || 0) + curr.amount;
+                                return acc;
+                              }, {})
+                            ).map(([cat, total]: any) => {
+                              const totalAll = expenses.reduce((acc, curr) => acc + curr.amount, 0) || 1;
+                              const percentage = Math.round((total / totalAll) * 100);
+                              return (
+                                <tr key={cat}>
+                                  <td style={{ fontWeight: '600' }}>{cat}</td>
+                                  <td style={{ color: 'var(--accent-pink)', fontWeight: 'bold' }}>{total.toLocaleString()} UZS</td>
+                                  <td>{percentage}%</td>
+                                </tr>
+                              );
+                            })
+                          )}
+                          <tr style={{ background: 'rgba(255,255,255,0.05)', fontWeight: 'bold' }}>
+                            <td>Jami xarajatlar:</td>
+                            <td style={{ color: 'var(--accent-pink)' }}>
+                              {expenses.reduce((acc, curr) => acc + curr.amount, 0).toLocaleString()} UZS
+                            </td>
+                            <td>100%</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {reportsTab === 'paymentTypes' && (
+                  <div>
+                    <h4 style={{ marginBottom: '16px' }}>💳 To‘lov turlari (Payme, Click, Naqd va h.k.) bo‘yicha kirim tahlili</h4>
+                    <div className="table-wrapper">
+                      <table className="custom-table">
+                        <thead>
+                          <tr>
+                            <th>To‘lov usuli</th>
+                            <th>Jami tushum (UZS)</th>
+                            <th>Ulush (%)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.entries(
+                            payments.reduce((acc: any, curr: any) => {
+                              acc[curr.paymentType] = (acc[curr.paymentType] || 0) + curr.amount;
+                              return acc;
+                            }, {})
+                          ).length === 0 ? (
+                            <tr>
+                              <td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                                Ma'lumot topilmadi
+                              </td>
+                            </tr>
+                          ) : (
+                            Object.entries(
+                              payments.reduce((acc: any, curr: any) => {
+                                acc[curr.paymentType] = (acc[curr.paymentType] || 0) + curr.amount;
+                                return acc;
+                              }, {})
+                            ).map(([type, total]: any) => {
+                              const totalAll = payments.reduce((acc, curr) => acc + curr.amount, 0) || 1;
+                              const percentage = Math.round((total / totalAll) * 100);
+                              return (
+                                <tr key={type}>
+                                  <td style={{ fontWeight: '600' }}>{type}</td>
+                                  <td style={{ color: 'var(--accent-neon)', fontWeight: 'bold' }}>{total.toLocaleString()} UZS</td>
+                                  <td>{percentage}%</td>
+                                </tr>
+                              );
+                            })
+                          )}
+                          <tr style={{ background: 'rgba(255,255,255,0.05)', fontWeight: 'bold' }}>
+                            <td>Jami kirim:</td>
+                            <td style={{ color: 'var(--accent-neon)' }}>
+                              {payments.reduce((acc, curr) => acc + curr.amount, 0).toLocaleString()} UZS
+                            </td>
+                            <td>100%</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
+                {reportsTab === 'staffSalaries' && (
+                  <div>
+                    <h4 style={{ marginBottom: '16px' }}>👥 Xodimlar (Murabbiylar) oyliklari va ishlagan soatlari</h4>
+                    <div className="table-wrapper">
+                      <table className="custom-table">
+                        <thead>
+                          <tr>
+                            <th>Xodim (Murabbiy)</th>
+                            <th>Soatbay narxi (UZS)</th>
+                            <th>Bajarilgan mashg‘ulotlar</th>
+                            <th>Jami ishlagan soati</th>
+                            <th>Hisoblangan oylik</th>
+                            <th style={{ textAlign: 'right' }}>Amallar</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {trainerFinanceStats.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                                Murabbiylar topilmadi
+                              </td>
+                            </tr>
+                          ) : (
+                            trainerFinanceStats.map(t => (
+                              <tr key={t.id}>
+                                <td style={{ fontWeight: '600' }}>{t.fullName}</td>
+                                <td>{t.pricePerHour?.toLocaleString() || 0} UZS / soat</td>
+                                <td>{t.completedWorkouts} ta</td>
+                                <td style={{ color: 'var(--accent-neon)' }}>{t.totalHours} soat</td>
+                                <td style={{ fontWeight: 'bold', color: 'var(--accent-neon)' }}>{t.estimatedSalary?.toLocaleString()} UZS</td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <button 
+                                    className="btn-primary" 
+                                    style={{ padding: '6px 12px', fontSize: '12px' }}
+                                    onClick={() => {
+                                      if (window.confirm(`Xodim ${t.fullName} uchun ${t.estimatedSalary.toLocaleString()} UZS oylik to'lovini amalga oshirmoqchimisiz?`)) {
+                                        api.admin.createExpense({
+                                          amount: t.estimatedSalary,
+                                          category: 'Salary',
+                                          description: `Oylik to'lovi: ${t.fullName} (${t.totalHours} soat uchun)`,
+                                          expenseDate: new Date().toISOString().substring(0, 10)
+                                        }).then(res => {
+                                          if (res.success) {
+                                            alert('Oylik to\'lovi muvaffaqiyatli hisobga olindi!');
+                                            loadExpenses();
+                                            loadStats();
+                                          }
+                                        }).catch(err => {
+                                          alert(err.message || 'Xatolik yuz berdi');
+                                        });
+                                      }
+                                    }}
+                                    disabled={t.estimatedSalary === 0}
+                                  >
+                                    💵 Oylik to‘lash
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 )}
@@ -1961,210 +3046,409 @@ export default function AdminDashboard({
         {activeTab === 'crm' && (
           <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '30px' }}>
             
-            {/* Top row: Header, Broadcast form, and Add lead btn */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.8fr', gap: '24px' }}>
-              {/* Add Lead and Stats */}
-              <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                <div>
-                  <h3 style={{ marginBottom: '8px' }}>{t('crmSales', language)}</h3>
-                  <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '20px' }}>
-                    {t('crmDesc', language)}
-                  </p>
-                </div>
-                <div style={{ display: 'flex', gap: '12px' }}>
-                  <button type="button" className="btn-primary" onClick={openCreateLead} style={{ flexGrow: 1 }}>
-                    ➕ {t('newLead', language)}
-                  </button>
-                  <button type="button" className="btn-secondary" onClick={loadLeads}>
-                    🔄 {t('refresh', language)}
-                  </button>
-                </div>
-              </div>
-
-              {/* Broadcast Notice Form */}
-              <form onSubmit={handleSendBroadcast} className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <h4 style={{ fontSize: '16px' }}>📢 {t('broadcastTitle', language)}</h4>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '12px' }}>
-                  <input
-                    type="text"
-                    className="glow-input"
-                    placeholder={t('broadcastSubject', language)}
-                    value={bTitle}
-                    onChange={(e) => setBTitle(e.target.value)}
-                    required
-                  />
-                  <input
-                    type="text"
-                    className="glow-input"
-                    placeholder={t('broadcastPlaceholder', language)}
-                    value={bMessage}
-                    onChange={(e) => setBMessage(e.target.value)}
-                    required
-                  />
-                </div>
-                <button type="submit" className="btn-primary" style={{ padding: '8px 16px', alignSelf: 'flex-end' }}>
-                  {t('submit', language)} 🚀
-                </button>
-              </form>
+            {/* CRM Sub Tab Bar */}
+            <div style={{ display: 'flex', gap: '16px', borderBottom: '1px solid var(--border-glass)', paddingBottom: '10px' }}>
+              <button 
+                onClick={() => setCrmSubTab('pipeline')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: crmSubTab === 'pipeline' ? 'var(--accent-neon)' : 'var(--text-muted)',
+                  borderBottom: crmSubTab === 'pipeline' ? '2px solid var(--accent-neon)' : 'none',
+                  padding: '8px 16px',
+                  cursor: 'pointer',
+                  fontWeight: 'bold',
+                  fontSize: '14px'
+                }}
+              >
+                📊 Sotuv Voronkasi (Pipeline)
+              </button>
+              <button 
+                onClick={() => {
+                  setCrmSubTab('stats');
+                  loadCrmStats();
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: crmSubTab === 'stats' ? 'var(--accent-neon)' : 'var(--text-muted)',
+                  borderBottom: crmSubTab === 'stats' ? '2px solid var(--accent-neon)' : 'none',
+                  padding: '8px 16px',
+                  cursor: 'pointer',
+                  fontWeight: 'bold',
+                  fontSize: '14px'
+                }}
+              >
+                📈 CRM Dashboard Ko'rsatkichlari
+              </button>
+              <button 
+                onClick={() => {
+                  setCrmSubTab('leaderboard');
+                  loadLeaderboard();
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: crmSubTab === 'leaderboard' ? 'var(--accent-neon)' : 'var(--text-muted)',
+                  borderBottom: crmSubTab === 'leaderboard' ? '2px solid var(--accent-neon)' : 'none',
+                  padding: '8px 16px',
+                  cursor: 'pointer',
+                  fontWeight: 'bold',
+                  fontSize: '14px'
+                }}
+              >
+                🏆 Gamifikatsiya & Reyting
+              </button>
             </div>
 
-            {/* Kanban Board */}
-            <div className="glass-card">
-              <h3 style={{ marginBottom: '16px' }}>{t('kanbanBoard', language)}</h3>
-              <div className="kanban-board">
-                {/* Column: Yangi (new) */}
-                <div className="kanban-column">
-                  <div className="kanban-column-header">
-                    <span className="kanban-column-title">📥 {t('newStatus', language)}</span>
-                    <span className="kanban-column-count">
-                      {leads.filter(l => l.status === 'new').length}
-                    </span>
-                  </div>
-                  <div className="kanban-cards-container">
-                    {leads.filter(l => l.status === 'new').map(ld => (
-                      <div key={ld.id} className="kanban-card">
-                        <div className="kanban-card-title">{ld.fullName}</div>
-                        <div className="kanban-card-meta">
-                          <span>📞 {ld.phone}</span>
-                          {ld.email && <span>📧 {ld.email}</span>}
-                          <span>{t('source', language)}: <b>{ld.source}</b></span>
-                          {ld.notes && <span style={{ fontStyle: 'italic', fontSize: '11px', color: '#888' }}>"{ld.notes}"</span>}
-                          {ld.assignedTo && (
-                            <span style={{ fontSize: '11px', color: 'var(--accent-neon)', marginTop: '4px' }}>
-                              👤 {t('assignedTrainer', language)}: <b>{getTrainerName(ld.assignedTo)}</b>
-                            </span>
-                          )}
-                        </div>
-                        <div className="kanban-card-actions">
-                          <button type="button" className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleUpdateLeadStatus(ld, 'contacted')}>➡️ {t('contactedStatus', language)}</button>
-                          <button type="button" className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => openEditLead(ld)}>✏️</button>
-                          <button type="button" className="btn-danger" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleDeleteLead(ld.id)}>🗑️</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Column: Bog'lanilgan (contacted) */}
-                <div className="kanban-column">
-                  <div className="kanban-column-header">
-                    <span className="kanban-column-title">📞 {t('contactedStatus', language)}</span>
-                    <span className="kanban-column-count">
-                      {leads.filter(l => l.status === 'contacted').length}
-                    </span>
-                  </div>
-                  <div className="kanban-cards-container">
-                    {leads.filter(l => l.status === 'contacted').map(ld => (
-                      <div key={ld.id} className="kanban-card">
-                        <div className="kanban-card-title">{ld.fullName}</div>
-                        <div className="kanban-card-meta">
-                          <span>📞 {ld.phone}</span>
-                          {ld.notes && <span style={{ fontStyle: 'italic', fontSize: '11px', color: '#888' }}>"{ld.notes}"</span>}
-                          {ld.assignedTo && (
-                            <span style={{ fontSize: '11px', color: 'var(--accent-neon)', marginTop: '4px' }}>
-                              👤 {t('assignedTrainer', language)}: <b>{getTrainerName(ld.assignedTo)}</b>
-                            </span>
-                          )}
-                        </div>
-                        <div className="kanban-card-actions">
-                          <button type="button" className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleUpdateLeadStatus(ld, 'trial_scheduled')}>➡️ {t('trialScheduledStatus', language)}</button>
-                          <button type="button" className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => openEditLead(ld)}>✏️</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Column: Sinov mashg'uloti (trial_scheduled) */}
-                <div className="kanban-column">
-                  <div className="kanban-column-header">
-                    <span className="kanban-column-title">📅 {t('trialScheduledStatus', language)}</span>
-                    <span className="kanban-column-count">
-                      {leads.filter(l => l.status === 'trial_scheduled').length}
-                    </span>
-                  </div>
-                  <div className="kanban-cards-container">
-                    {leads.filter(l => l.status === 'trial_scheduled').map(ld => (
-                      <div key={ld.id} className="kanban-card">
-                        <div className="kanban-card-title">{ld.fullName}</div>
-                        <div className="kanban-card-meta">
-                          <span>📞 {ld.phone}</span>
-                          {ld.notes && <span style={{ fontStyle: 'italic', fontSize: '11px', color: '#888' }}>"{ld.notes}"</span>}
-                          {ld.assignedTo && (
-                            <span style={{ fontSize: '11px', color: 'var(--accent-neon)', marginTop: '4px' }}>
-                              👤 {t('assignedTrainer', language)}: <b>{getTrainerName(ld.assignedTo)}</b>
-                            </span>
-                          )}
-                        </div>
-                        <div className="kanban-card-actions">
-                          <button type="button" className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleUpdateLeadStatus(ld, 'converted')}>🎉 {t('convertedStatus', language)}</button>
-                          <button type="button" className="btn-danger" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleUpdateLeadStatus(ld, 'lost')}>{t('lostStatus', language)}</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Column: Sotib olganlar (converted) / Rad etganlar (lost) */}
-                <div className="kanban-column">
-                  <div className="kanban-column-header">
-                    <span className="kanban-column-title">✅ {t('completed', language)}</span>
-                    <span className="kanban-column-count">
-                      {leads.filter(l => ['converted', 'lost'].includes(l.status)).length}
-                    </span>
-                  </div>
-                  <div className="kanban-cards-container">
-                    {leads.filter(l => ['converted', 'lost'].includes(l.status)).map(ld => (
-                      <div key={ld.id} className="kanban-card" style={{ borderLeft: ld.status === 'converted' ? '4px solid var(--color-success)' : '4px solid var(--color-danger)' }}>
-                        <div className="kanban-card-title">{ld.fullName}</div>
-                        <div className="kanban-card-meta">
-                          <span className={`badge ${ld.status === 'converted' ? 'badge-success' : 'badge-danger'}`}>
-                            {ld.status === 'converted' ? t('convertedStatus', language) : t('lostStatus', language)}
-                          </span>
-                          <span>📞 {ld.phone}</span>
-                          {ld.assignedTo && (
-                            <span style={{ fontSize: '11px', color: 'var(--accent-neon)', marginTop: '4px' }}>
-                              👤 {t('assignedTrainer', language)}: <b>{getTrainerName(ld.assignedTo)}</b>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-              </div>
-            </div>
-
-            {/* Feedbacks Grid */}
-            <div className="glass-card">
-              <h3 style={{ marginBottom: '16px' }}>💬 {t('feedbackTitle', language)}</h3>
-              <div className="feedback-grid">
-                {feedbacks.length === 0 ? (
-                  <p style={{ color: 'var(--text-muted)' }}>{t('feedbackEmpty', language)}</p>
-                ) : (
-                  feedbacks.map(fb => (
-                    <div key={fb.id} className="feedback-row-card">
-                      <div className="feedback-row-header">
-                        <span style={{ fontWeight: '700', fontSize: '14px' }}>{fb.clientName}</span>
-                        <span className="feedback-stars-display">{'★'.repeat(fb.rating)}{'☆'.repeat(5 - fb.rating)}</span>
-                      </div>
-                      {fb.trainerName && (
-                        <div style={{ fontSize: '12px', color: 'var(--accent-neon)', marginBottom: '8px' }}>
-                          {t('trainer', language)}: <b>{fb.trainerName}</b>
-                        </div>
-                      )}
-                      <p style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: '1.4' }}>
-                        "{fb.comment || 'Fikr yozilmagan'}"
+            {crmSubTab === 'pipeline' && (
+              <>
+                {/* Top row: Header, Broadcast form, and Add lead btn */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.8fr', gap: '24px' }}>
+                  {/* Add Lead and Stats */}
+                  <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                    <div>
+                      <h3 style={{ marginBottom: '8px' }}>{t('crmSales', language)}</h3>
+                      <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '20px' }}>
+                        {t('crmDesc', language)}
                       </p>
-                      <div style={{ fontSize: '10px', color: 'rgba(255,255,255,0.2)', marginTop: '8px', textAlign: 'right' }}>
-                        {new Date(fb.createdAt).toLocaleDateString()}
+                    </div>
+                    <div style={{ display: 'flex', gap: '12px' }}>
+                      <button type="button" className="btn-primary" onClick={openCreateLead} style={{ flexGrow: 1 }}>
+                        ➕ {t('newLead', language)}
+                      </button>
+                      <button type="button" className="btn-secondary" onClick={loadLeads}>
+                        🔄 {t('refresh', language)}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Broadcast Notice Form */}
+                  <form onSubmit={handleSendBroadcast} className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <h4 style={{ fontSize: '16px' }}>📢 {t('broadcastTitle', language)}</h4>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '12px' }}>
+                      <input
+                        type="text"
+                        className="glow-input"
+                        placeholder={t('broadcastSubject', language)}
+                        value={bTitle}
+                        onChange={(e) => setBTitle(e.target.value)}
+                        required
+                      />
+                      <input
+                        type="text"
+                        className="glow-input"
+                        placeholder={t('broadcastPlaceholder', language)}
+                        value={bMessage}
+                        onChange={(e) => setBMessage(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <button type="submit" className="btn-primary" style={{ padding: '8px 16px', alignSelf: 'flex-end' }}>
+                      {t('submit', language)} 🚀
+                    </button>
+                  </form>
+                </div>
+
+                {/* Kanban Board */}
+                <div className="glass-card">
+                  <h3 style={{ marginBottom: '16px' }}>{t('kanbanBoard', language)}</h3>
+                  <div className="kanban-board">
+                    {/* Column: Yangi (new) */}
+                    <div className="kanban-column">
+                      <div className="kanban-column-header">
+                        <span className="kanban-column-title">📥 {t('newStatus', language)}</span>
+                        <span className="kanban-column-count">
+                          {leads.filter(l => l.status === 'new').length}
+                        </span>
+                      </div>
+                      <div className="kanban-cards-container">
+                        {leads.filter(l => l.status === 'new').map(ld => (
+                          <div key={ld.id} className="kanban-card">
+                            <div className="kanban-card-title">{ld.fullName}</div>
+                            <div className="kanban-card-meta">
+                              <span>📞 {ld.phone}</span>
+                              {ld.email && <span>📧 {ld.email}</span>}
+                              <span>{t('source', language)}: <b>{ld.source}</b></span>
+                              {ld.notes && <span style={{ fontStyle: 'italic', fontSize: '11px', color: '#888' }}>"{ld.notes}"</span>}
+                              {ld.assignedTo && (
+                                <span style={{ fontSize: '11px', color: 'var(--accent-neon)', marginTop: '4px' }}>
+                                  👤 {t('assignedTrainer', language)}: <b>{getTrainerName(ld.assignedTo)}</b>
+                                </span>
+                              )}
+                            </div>
+                            <div className="kanban-card-actions">
+                              <button type="button" className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleUpdateLeadStatus(ld, 'contacted')}>➡️ {t('contactedStatus', language)}</button>
+                              <button type="button" className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => openEditLead(ld)}>✏️</button>
+                              <button type="button" className="btn-danger" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleDeleteLead(ld.id)}>🗑️</button>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  ))
-                )}
+
+                    {/* Column: Bog'lanilgan (contacted) */}
+                    <div className="kanban-column">
+                      <div className="kanban-column-header">
+                        <span className="kanban-column-title">📞 {t('contactedStatus', language)}</span>
+                        <span className="kanban-column-count">
+                          {leads.filter(l => l.status === 'contacted').length}
+                        </span>
+                      </div>
+                      <div className="kanban-cards-container">
+                        {leads.filter(l => l.status === 'contacted').map(ld => (
+                          <div key={ld.id} className="kanban-card">
+                            <div className="kanban-card-title">{ld.fullName}</div>
+                            <div className="kanban-card-meta">
+                              <span>📞 {ld.phone}</span>
+                              {ld.notes && <span style={{ fontStyle: 'italic', fontSize: '11px', color: '#888' }}>"{ld.notes}"</span>}
+                              {ld.assignedTo && (
+                                <span style={{ fontSize: '11px', color: 'var(--accent-neon)', marginTop: '4px' }}>
+                                  👤 {t('assignedTrainer', language)}: <b>{getTrainerName(ld.assignedTo)}</b>
+                                </span>
+                              )}
+                            </div>
+                            <div className="kanban-card-actions">
+                              <button type="button" className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleUpdateLeadStatus(ld, 'trial_scheduled')}>➡️ {t('trialScheduledStatus', language)}</button>
+                              <button type="button" className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => openEditLead(ld)}>✏️</button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Column: Sinov mashg'uloti (trial_scheduled) */}
+                    <div className="kanban-column">
+                      <div className="kanban-column-header">
+                        <span className="kanban-column-title">📅 {t('trialScheduledStatus', language)}</span>
+                        <span className="kanban-column-count">
+                          {leads.filter(l => l.status === 'trial_scheduled').length}
+                        </span>
+                      </div>
+                      <div className="kanban-cards-container">
+                        {leads.filter(l => l.status === 'trial_scheduled').map(ld => (
+                          <div key={ld.id} className="kanban-card">
+                            <div className="kanban-card-title">{ld.fullName}</div>
+                            <div className="kanban-card-meta">
+                              <span>📞 {ld.phone}</span>
+                              {ld.notes && <span style={{ fontStyle: 'italic', fontSize: '11px', color: '#888' }}>"{ld.notes}"</span>}
+                              {ld.assignedTo && (
+                                <span style={{ fontSize: '11px', color: 'var(--accent-neon)', marginTop: '4px' }}>
+                                  👤 {t('assignedTrainer', language)}: <b>{getTrainerName(ld.assignedTo)}</b>
+                                </span>
+                              )}
+                            </div>
+                            <div className="kanban-card-actions">
+                              <button type="button" className="btn-secondary" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleUpdateLeadStatus(ld, 'converted')}>🎉 {t('convertedStatus', language)}</button>
+                              <button type="button" className="btn-danger" style={{ padding: '4px 8px', fontSize: '11px' }} onClick={() => handleUpdateLeadStatus(ld, 'lost')}>{t('lostStatus', language)}</button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Column: Sotib olganlar (converted) / Rad etganlar (lost) */}
+                    <div className="kanban-column">
+                      <div className="kanban-column-header">
+                        <span className="kanban-column-title">✅ {t('completed', language)}</span>
+                        <span className="kanban-column-count">
+                          {leads.filter(l => ['converted', 'lost'].includes(l.status)).length}
+                        </span>
+                      </div>
+                      <div className="kanban-cards-container">
+                        {leads.filter(l => ['converted', 'lost'].includes(l.status)).map(ld => (
+                          <div key={ld.id} className="kanban-card" style={{ borderLeft: ld.status === 'converted' ? '4px solid var(--color-success)' : '4px solid var(--color-danger)' }}>
+                            <div className="kanban-card-title">{ld.fullName}</div>
+                            <div className="kanban-card-meta">
+                              <span className={`badge ${ld.status === 'converted' ? 'badge-success' : 'badge-danger'}`}>
+                                {ld.status === 'converted' ? t('convertedStatus', language) : t('lostStatus', language)}
+                              </span>
+                              <span>📞 {ld.phone}</span>
+                              {ld.assignedTo && (
+                                <span style={{ fontSize: '11px', color: 'var(--accent-neon)', marginTop: '4px' }}>
+                                  👤 {t('assignedTrainer', language)}: <b>{getTrainerName(ld.assignedTo)}</b>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Feedbacks Grid */}
+                <div className="glass-card">
+                  <h3 style={{ marginBottom: '16px' }}>💬 {t('feedbackTitle', language)}</h3>
+                  <div className="feedback-grid">
+                    {feedbacks.length === 0 ? (
+                      <p style={{ color: 'var(--text-muted)' }}>{t('feedbackEmpty', language)}</p>
+                    ) : (
+                      feedbacks.map(fb => (
+                        <div key={fb.id} className="feedback-row-card">
+                          <div className="feedback-row-header">
+                            <span style={{ fontWeight: '700', fontSize: '14px' }}>{fb.clientName}</span>
+                            <span className="feedback-stars-display">{'★'.repeat(fb.rating)}{'☆'.repeat(5 - fb.rating)}</span>
+                          </div>
+                          {fb.trainerName && (
+                            <div style={{ fontSize: '12px', color: 'var(--accent-neon)', marginBottom: '8px' }}>
+                              {t('trainer', language)}: <b>{fb.trainerName}</b>
+                            </div>
+                          )}
+                          <p style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: '1.4' }}>
+                            "{fb.comment || 'Fikr yozilmagan'}"
+                          </p>
+                          <div style={{ fontSize: '10px', color: 'rgba(255,255,255,0.2)', marginTop: '8px', textAlign: 'right' }}>
+                            {new Date(fb.createdAt).toLocaleDateString()}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {crmSubTab === 'stats' && crmStats && (
+              <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                <div className="stats-grid">
+                  <div className="glass-card stat-card">
+                    <div className="stat-info">
+                      <span className="stat-label">Retention Rate</span>
+                      <span className="stat-val">{crmStats.client_retention_rate}%</span>
+                    </div>
+                    <div className="stat-icon">🔄</div>
+                  </div>
+                  <div className="glass-card stat-card">
+                    <div className="stat-info">
+                      <span className="stat-label">Conversion Rate</span>
+                      <span className="stat-val">{crmStats.conversion_rate}%</span>
+                    </div>
+                    <div className="stat-icon">📈</div>
+                  </div>
+                  <div className="glass-card stat-card">
+                    <div className="stat-info">
+                      <span className="stat-label">Churn Rate</span>
+                      <span className="stat-val" style={{ color: 'var(--accent-pink)' }}>{crmStats.client_churn_rate}%</span>
+                    </div>
+                    <div className="stat-icon">⚠️</div>
+                  </div>
+                  <div className="glass-card stat-card">
+                    <div className="stat-info">
+                      <span className="stat-label">Revenue / Client</span>
+                      <span className="stat-val">{crmStats.revenue_per_client?.toLocaleString()} USD</span>
+                    </div>
+                    <div className="stat-icon">💰</div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '24px' }}>
+                  {/* Lead Sources breakdown graph */}
+                  <div className="glass-card">
+                    <h3 style={{ marginBottom: '16px' }}>Mijoz kelish manbalari (Lead Sources)</h3>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      {Object.entries(crmStats.lead_sources).map(([source, val]: [string, any]) => {
+                        const total = Object.values(crmStats.lead_sources).reduce((a: any, b: any) => a + b, 0) as number;
+                        const pct = Math.round((val / total) * 100) || 0;
+                        return (
+                          <div key={source}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
+                              <span style={{ textTransform: 'capitalize' }}>{source}</span>
+                              <span>{val} ({pct}%)</span>
+                            </div>
+                            <div style={{ height: '8px', background: 'rgba(255,255,255,0.05)', borderRadius: '4px', overflow: 'hidden' }}>
+                              <div style={{ height: '100%', width: `${pct}%`, background: 'var(--primary-glow)' }}></div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Churn Risk Client list */}
+                  <div className="glass-card">
+                    <h3 style={{ marginBottom: '12px' }}>⚠️ Churn Riskli Mijozlar</h3>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '350px', overflowY: 'auto' }}>
+                      {crmStats.at_risk_clients?.length === 0 ? (
+                        <div style={{ color: 'var(--text-muted)', padding: '20px 0', textAlign: 'center' }}>
+                          Risk guruhidagi mijozlar yo'q
+                        </div>
+                      ) : (
+                        crmStats.at_risk_clients?.map((cl: any) => (
+                          <div 
+                            key={cl.id} 
+                            style={{ 
+                              background: 'rgba(239, 68, 68, 0.05)', 
+                              border: '1px solid rgba(239, 68, 68, 0.2)', 
+                              padding: '12px', 
+                              borderRadius: 'var(--radius-md)',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center'
+                            }}
+                          >
+                            <div>
+                              <div style={{ fontWeight: 'bold', fontSize: '13px' }}>{cl.fullName}</div>
+                              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{cl.phone}</div>
+                            </div>
+                            <button 
+                              type="button" 
+                              className="btn-secondary" 
+                              style={{ padding: '4px 8px', fontSize: '11px', borderColor: 'rgba(239, 68, 68, 0.4)' }}
+                              onClick={() => handleSelectClient(cl.id)}
+                            >
+                              Tekshirish
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
+
+            {crmSubTab === 'leaderboard' && (
+              <div className="animate-fade-in glass-card">
+                <h3 style={{ marginBottom: '16px' }}>🏆 Zal a'zolari Reytingi (Gamifikatsiya)</h3>
+                <div className="table-wrapper">
+                  <table className="custom-table">
+                    <thead>
+                      <tr>
+                        <th>O'rin</th>
+                        <th>Ism Sharif</th>
+                        <th>Ball (Points)</th>
+                        <th>Daraja (Level)</th>
+                        <th>Yutuqlar</th>
+                        <th>Kunlik streak</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {leaderboard.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                            Reyting jadvali bo'sh
+                          </td>
+                        </tr>
+                      ) : (
+                        leaderboard.map((u) => (
+                          <tr key={u.id}>
+                            <td style={{ fontSize: '18px', fontWeight: 'bold' }}>{u.medal} {u.rank}</td>
+                            <td style={{ fontWeight: 'bold' }}>{u.client_name}</td>
+                            <td style={{ color: 'var(--accent-neon)' }}>{u.points} ball</td>
+                            <td>Daraja {u.level}</td>
+                            <td>
+                              <span className="badge badge-info">{u.achievements} ta yutuq</span>
+                            </td>
+                            <td>🔥 {u.streak_days} kun</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
           </div>
         )}
